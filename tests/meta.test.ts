@@ -1,0 +1,42 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { LOCKED } from '../src/sim/cards';
+import { act } from '../src/sim/orders';
+import { createWorld, fingerprint, step } from '../src/sim/world';
+import { botMove } from '../src/sim/bot';
+import { WARDENS } from '../src/sim/wardens';
+import { type World } from '../src/sim/types';
+import { playRun } from './play';
+
+/** The browser's store, or as much of it as saves need. */
+const kept = new Map<string, string>();
+vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+vi.stubGlobal('matchMedia', () => ({ matches: false }));
+const load = async () => { vi.resetModules(); return import('../src/meta'); };
+beforeEach(() => kept.clear());
+
+const on = (w: World) => { const o = botMove(w); if (o) act(w, 0, o); if (w.phase === 'night') step(w); w.events = []; };
+
+describe('a saved run', () => {
+  it('carries on exactly where it was, even in the middle of a night', async () => {
+    const m = await load(), { w } = playRun({ seed: 7919, hard: 1, pool: 18 }, (q) => q.night === 4 && q.phase === 'night' && q.sides[0].t > 5);
+    m.keepRun(w); const back = (await load()).savedRun()!; w.events = []; expect(back).toEqual(w);
+    for (let i = 0; i < 3000; i++) { on(w); on(back); } expect(fingerprint(back)).toBe(fingerprint(w));
+  });
+  it('is put aside if it is over, broken, or knows a card this version does not', async () => {
+    const m = await load(), w = createWorld({ seed: 3 }); m.keepRun({ ...w, phase: 'over' }); expect(m.savedRun()).toBeNull();
+    kept.set('en.run', '{"v":1,'); expect(m.savedRun()).toBeNull(); kept.set('en.run', '{"v":1}'); expect(m.savedRun()).toBeNull();
+    const odd = JSON.parse(JSON.stringify(w)) as World; odd.seats[0].draw[0].k = 'dragon'; m.keepRun(odd); expect(m.savedRun()).toBeNull();
+    m.keepRun(w); expect(m.savedRun()).not.toBeNull(); m.dropRun(); expect(m.savedRun()).toBeNull();
+  });
+});
+
+describe('renown', () => {
+  it('opens every card and warden in the end, and is remembered', async () => {
+    const m = await load(), w = createWorld({ seed: 3 }), opened: string[] = []; expect(m.pool()).toBe(0); expect(WARDENS.filter((q) => m.wardenOpen(q.k)).length).toBe(1);
+    w.phase = 'over'; w.won = true; w.night = 15; for (let i = 0; i < 4; i++) opened.push(...m.bank(w));
+    expect(new Set(opened).size).toBe(LOCKED.length + WARDENS.length - 1); expect(m.nextUp()).toBeNull(); expect(m.save.wins).toBe(4);
+    const again = await load(); expect(again.save.renown).toBe(m.save.renown); expect(again.pool()).toBe(LOCKED.length); expect(again.save.best['captain.1']).toBe(16);
+  });
+  it('counts nights held and bosses beaten', async () => { const m = await load(), w = createWorld({ seed: 3 }); expect(m.renownOf(w)).toBe(0); w.night = 6; w.sides[0].bosses = 1; expect(m.renownOf(w)).toBe(7); });
+  it('survives a save that makes no sense', async () => { kept.set('en.save', 'nonsense'); kept.set('en.settings', '[]'); const m = await load(); expect(m.save.renown).toBe(0); expect(m.settings.music).toBeGreaterThan(0); });
+});

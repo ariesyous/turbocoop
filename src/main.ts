@@ -65,7 +65,7 @@ function press(what: string) {
     case 'menu': page = 'menu'; break;
     case 'title': leave(); break;
     case 'giveup': page = 'really'; break;
-    case 'reallygiveup': if (run) { const news = bank(run); over = { t: 0, news, shown: false }; run.phase = 'over'; page = ''; } break;
+    case 'reallygiveup': if (run) { /* The night just seen through counts. */ if (run.phase === 'dawn') run.night++; const news = bank(run); over = { t: 0, news, shown: false }; run.phase = 'over'; page = ''; } break;
     case 'pile': page = `pile.${v}`; break; case 'deck': page = 'pile.all'; break;
     case 'peek': peek = !peek; break; case 'sub': sub = v as Sub; break;
     case 'speed': settings.speed = n; storeSettings(); break; case 'hold': hold = !hold; break; case 'turn': table.turn(); break; case 'gotit': coach.learnt(); break;
