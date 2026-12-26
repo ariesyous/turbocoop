@@ -60,12 +60,12 @@ export class View {
     this.models = new Models(s, this.mats, high ? 0.055 : 0); this.fx = new Effects(s, this.mats, high ? 1 : 0);
     const disc = (r = 1) => new Geo(0).poly(ring(r, 14), 0), hex = (r: number) => new Geo(0).poly(corners(0, 0, (D / Math.sqrt(3)) * r), 0), paint = (r: number, g: number, b: number, a: number, over = false) => { const m = flat(s, r, g, b, a); if (over) m.depthFunction = Constants.ALWAYS; return m; };
     const edge = new Geo(0), out = corners(0, 0, (D / Math.sqrt(3)) * 0.96), inn = corners(0, 0, (D / Math.sqrt(3)) * 0.82); out.forEach((p, i) => edge.poly([p, out[(i + 1) % 6], inn[(i + 1) % 6], inn[i]], 0));
-    const arrow = () => new Geo(0).poly([[0, 0.42], [0.42, -0.14], [0, 0.1]], 0).poly([[0, 0.42], [0, 0.1], [-0.42, -0.14]], 0);
+    const arrow = () => new Geo(0).poly([[0, 0.56], [0.5, -0.2], [0, 0.06]], 0).poly([[0, 0.56], [0, 0.06], [-0.5, -0.2]], 0);
     const add = (name: string, g: Geo, m: ReturnType<typeof flat>, max: number, order: number) => { this.stamps[name] = new Stamp(s, name, g, m, max, order); };
     add('ok', hex(0.92), paint(0.45, 1, 0.55, 0.22), 127, 1); add('chosen', hex(0.96), paint(1, 0.82, 0.25, 0.34), 32, 2); add('bad', hex(0.96), paint(1, 0.25, 0.2, 0.38), 8, 2); add('hover', edge, paint(1, 1, 1, 0.8), 4, 3);
     add('way', arrow(), paint(1, 0.36, 0.2, 0.92), 260, 4); add('shadow', disc(0.6), flat(s, 0.03, 0.03, 0.1, 0.34, true), 260, 5);
     add('mine', band(0.56, 0.72, 18), paint(0.31, 0.9, 0.86, 0.85), 60, 6); add('foe', band(0.56, 0.7, 18), paint(1, 0.3, 0.25, 0.7), 200, 6); add('big', band(0.54, 0.76, 20), paint(1, 0.75, 0.15, 0.95), 20, 6);
-    add('reach', band(0.965, 1, 56), paint(1, 1, 1, 0.75), 6, 7); add('reachBad', band(0.94, 1, 56), paint(1, 0.35, 0.25, 0.85), 4, 7); add('area', disc(1), paint(1, 0.55, 0.15, 0.24), 8, 1); add('reachFill', disc(1), paint(1, 1, 1, 0.09), 3, 0);
+    add('reach', band(0.98, 1, 56), paint(1, 1, 1, 0.6), 6, 7); add('reachBad', band(0.94, 1, 56), paint(1, 0.35, 0.25, 0.85), 4, 7); add('area', disc(1), paint(1, 0.55, 0.15, 0.24), 8, 1); add('reachFill', disc(1), paint(1, 1, 1, 0.09), 3, 0);
     add('warn', disc(1), paint(1, 0.12, 0.08, 0.3), 40, 7); add('warnFill', disc(1), paint(1, 0.3, 0.1, 0.42), 40, 8);
     add('mud', disc(1), paint(0.35, 0.5, 0.12, 0.42), 20, 6); add('chill', disc(1), paint(0.6, 0.9, 1, 0.3), 12, 6); add('holy', disc(1), paint(1, 0.9, 0.45, 0.42), 12, 6); add('hush', disc(1), paint(0.45, 0.75, 0.3, 0.28), 12, 6); add('heat', disc(1), paint(1, 0.42, 0.1, 0.2), 24, 1); add('calm', disc(1), paint(1, 0.86, 0.4, 0.12), 24, 1);
     add('barBack', quad(), paint(0.05, 0.05, 0.1, 0.9, true), 260, 20); add('barMine', quad(), paint(0.42, 0.92, 0.42, 1, true), 60, 21); add('barFoe', quad(), paint(0.98, 0.32, 0.26, 1, true), 200, 21); add('barWork', quad(), paint(0.85, 0.75, 0.55, 1, true), 90, 21); add('barWard', quad(), paint(0.75, 0.92, 1, 1, true), 60, 22);
@@ -213,14 +213,14 @@ export class View {
       if (parts.scarf0) for (let i = 0; i < 4; i++) { const q = parts['scarf' + i]; q.rotation.x = -0.25 + Math.sin(this.time * 6 - i) * 0.16; }
       if (parts.head && !night && !b.foe) parts.head.rotation.y = Math.sin(this.time * 0.7 + b.id * 1.7) * 0.3;
       const mine = !b.foe, calm = b.card && b.card === this.hints.lifted ? 0.35 : 1;
-      f.rig.tone(f.hit > 0 ? 0.75 : b.ward > 0 && night ? 0.1 + Math.sin(this.time * 4) * 0.04 : 0, b.slowT > 0 && b.foe ? 0.4 : b.slowT > 0 ? 0.3 : 0, b.burnT > 0 ? 0.25 + Math.sin(this.time * 14) * 0.12 : 0, calm);
+      f.rig.tone(f.hit > 0 ? (b.boss ? 0.28 : 0.7) : b.ward > 0 && night ? 0.1 + Math.sin(this.time * 4) * 0.04 : 0, b.slowT > 0 && b.foe ? 0.4 : b.slowT > 0 ? 0.3 : 0, b.burnT > 0 ? 0.25 + Math.sin(this.time * 14) * 0.12 : 0, calm);
       if (b.burnT > 0 && Math.random() < dt * 8) this.fx.puff('fire', x, 1, z, 0.22, 3); if (b.hasteT > 0 && Math.random() < dt * 5) this.fx.puff('hot', x, 0.4, z, 0.16, 3);
       if (b.stunT > 0 && night) for (let i = 0; i < 3; i++) { const a = this.time * 5 + i * 2.1; st.star.add(x + Math.sin(a) * 0.5, f.tall + 0.2 + drop, z + Math.cos(a) * 0.5, 1); }
       const wide = b.boss ? f.size * 0.62 : b.foe ? 0.75 + FOES[b.k].wide * 0.7 : 1; st.shadow.add(x, drop + 0.05, z, wide * (1 - air * 0.12)); (b.elite || b.boss ? st.big : mine ? st.mine : st.foe).add(x, drop + 0.06, z, wide);
       // Health, once there is something to say about it, and stars for rank.
-      const top = f.tall + 0.35 + f.y + air, ux = Math.sin(yaw) * Math.sin(pitch), uy = Math.cos(pitch), uz = Math.cos(yaw) * Math.sin(pitch), rx = Math.cos(yaw), rz = -Math.sin(yaw), len = b.boss ? 3.4 : b.elite ? 1.8 : b.foe ? 0.9 + FOES[b.k].wide * 0.6 : 1.25, high = b.boss ? 0.3 : 0.19;
+      const top = f.tall + 0.35 + f.y + air, ux = Math.sin(yaw) * Math.sin(pitch), uy = Math.cos(pitch), uz = Math.cos(yaw) * Math.sin(pitch), rx = Math.cos(yaw), rz = -Math.sin(yaw), len = b.elite ? 1.8 : b.foe ? 0.9 + FOES[b.k].wide * 0.6 : 1.25, high = 0.19;
       const bar = (stamp: Stamp, from: number, to: number, h = high, up = 0) => { const m = (from + to) / 2 - 0.5; stamp.face(x + rx * m * len + ux * up, top + uy * up, z + rz * m * len + uz * up, (to - from) * len, h, yaw, pitch); };
-      if (night && (b.hp < b.max || b.ward > 0 || b.boss || b.elite)) { st.barBack.face(x, top, z, len + 0.12, high + 0.12, yaw, pitch); const q = Math.max(0.02, b.hp / b.max); bar(mine ? st.barMine : st.barFoe, 0, q); if (b.ward > 0) bar(st.barWard, 0, Math.min(1, b.ward / b.max), high * 0.45, high * 0.35); }
+      if (night && !b.boss && (b.hp < b.max || b.ward > 0 || b.elite)) { st.barBack.face(x, top, z, len + 0.12, high + 0.12, yaw, pitch); const q = Math.max(0.02, b.hp / b.max); bar(mine ? st.barMine : st.barFoe, 0, q); if (b.ward > 0) bar(st.barWard, 0, Math.min(1, b.ward / b.max), high * 0.45, high * 0.35); }
       if (mine && b.r > 1) for (let i = 0; i < b.r; i++) { const m = (i - (b.r - 1) / 2) * 0.34; st.pip.face(x + rx * m + ux * 0.3, top + uy * 0.3, z + rz * m + uz * 0.3, 1.15, 1.15, yaw, pitch); }
     }
     for (const [id, f] of this.figures) if (f.seen !== this.frame) {

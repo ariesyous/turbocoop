@@ -18,19 +18,21 @@ function cards(w: World, s: { rng: number }, n: number, rare: boolean): { k: str
   }
   return out;
 }
-const charms = (s: { rng: number }, side: Side, n: number) => shuffle(s, CHARMS.filter((c) => !side.charms.includes(c.k)).map((c) => c.k)).slice(0, n);
+const charms = (s: { rng: number }, side: Side, n: number, not: string[] = []) => shuffle(s, CHARMS.filter((c) => !side.charms.includes(c.k) && !not.includes(c.k)).map((c) => c.k)).slice(0, n);
 
 /** Everything a player gets to choose this morning, in order. */
 export function todoFor(w: World, seat: number): Todo[] {
   const p = w.seats[seat], side = w.sides[p.side], key = w.night * 8 + seat, out: Todo[] = [], prize = side.threat.prize, more = side.charms.includes('oldmap') ? 4 : 3;
-  if (prize.k === 'charm') { const list = charms(stream(w.seed, CHARM, key), side, 3); if (list.length) out.push({ k: 'charm', charms: list }); }
+  // A trader never sells what is on offer as a prize the same morning, or somebody could end up with two.
+  const list = prize.k === 'charm' ? charms(stream(w.seed, CHARM, key), side, 3) : [];
+  if (prize.k === 'charm') { if (list.length) out.push({ k: 'charm', charms: list }); }
   if (prize.k === 'card') out.push({ k: 'card', cards: cards(w, stream(w.seed, OFFER, key + 4), more, true), rare: true });
   if (prize.k === 'forge' && allCards(w, seat).some((c) => c.r < 3 && canRank(c.k))) out.push({ k: 'forge' });
   out.push({ k: 'card', cards: cards(w, stream(w.seed, OFFER, key), more, false), rare: false });
   if (w.night % T.trader === 0) {
     const s = stream(w.seed, TRADE, key), off = p.warden === 'outlaw' ? 0.75 : 1;
     const stock = [...cards(w, s, 3, false), ...cards(w, s, 1, true)].map((c) => ({ sort: 'card' as const, ...c, price: Math.round((T.price.card[byKind[c.k].rare] + (c.r - 1) * 5) * off), sold: false }));
-    out.push({ k: 'trade', dropped: false, ranked: false, stock: [...stock, ...charms(s, side, 2).map((k) => ({ sort: 'charm' as const, k, r: 1, price: Math.round(T.price.charm * off), sold: false }))] });
+    out.push({ k: 'trade', dropped: false, ranked: false, stock: [...stock, ...charms(s, side, 2, list).map((k) => ({ sort: 'charm' as const, k, r: 1, price: Math.round(T.price.charm * off), sold: false }))] });
   }
   return out;
 }

@@ -105,8 +105,12 @@ export function spawn(w: World, o: Partial<Body> & { k: string; foe: boolean; x:
   return { id: w.nextId++, seat: -1, card: 0, home: 0, r: 1, px: o.x, pz: o.z, fx: 0, fz: -1, max: o.hp, dmg: 0, cd: nextRandom(w) * 0.5, wind: 0, aim: 0, walking: false, stuck: 0,
     hurtT: 0, stunT: 0, slowT: 0, burnT: 0, burnD: 0, hasteT: 0, weakT: 0, ward: 0, n: 0, t: 0, elite: false, boss: false, ...o };
 }
-/** A monster, as tough as the night makes it. */
+/** How tough the night makes a monster. */
+export function toughness(w: World, k: string, elite = false): { hp: number; dmg: number } {
+  const f = FOES[k], hard = [0.8, 1, 1.18, 1.4][w.hard], night = f.boss ? 1 : w.night;
+  return { hp: Math.round(f.hp * T.growHp(night) * hard * (elite ? 3 : 1)), dmg: f.dmg * T.growDmg(night) * (0.5 + hard / 2) * (elite ? 1.5 : 1) };
+}
 export function monster(w: World, k: string, x: number, z: number, elite = false): Body {
-  const f = FOES[k], hard = [0.8, 1, 1.18, 1.4][w.hard], hp = Math.round(f.hp * T.growHp(f.boss ? 1 : w.night) * hard * (elite ? 3 : 1));
-  return spawn(w, { k, foe: true, x, z, hp, dmg: f.dmg * T.growDmg(f.boss ? 1 : w.night) * (0.5 + hard / 2) * (elite ? 1.5 : 1), n: f.shield ?? 0, elite, boss: !!f.boss });
+  const f = FOES[k];
+  return spawn(w, { k, foe: true, x, z, ...toughness(w, k, elite), n: f.shield ?? 0, elite, boss: !!f.boss });
 }

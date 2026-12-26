@@ -85,7 +85,7 @@ call('roots', 'Grasping Roots', 1, 0, { aim: 'hex', r: 3, when: 'night' }, 'Hold
 call('rally', 'Rally', 1, 0, { aim: 'none', when: 'night' }, 'All your folk strike 40% faster for {n} seconds.', { n: [7, 10, 14] });
 call('shield', 'Hearth Ward', 1, 0, { aim: 'folk' }, 'One of your folk shrugs off the next {n} damage.', { n: [110, 180, 290] });
 call('supplies', 'Supplies', 1, 0, { aim: 'none' }, 'Draw {n} cards.', { n: [2, 3, 4] });
-call('kindling', 'Kindling', 0, 0, { aim: 'none' }, 'Gain {n} embers.', { n: [1, 2, 3] });
+call('kindling', 'Kindling', 0, 0, { aim: 'none' }, 'Adds {n} to your embers.', { n: [1, 2, 3] });
 call('trick', 'Dirty Trick', 1, 0, { aim: 'none', when: 'night' }, 'The healthiest monster is stunned for 2 seconds and takes double damage for {n}.', { n: [6, 9, 13] });
 call('barter', 'Barter', 0, 1, { aim: 'none' }, 'Gain {n} coins.', { n: [2, 3, 5] });
 call('howl', 'Howl', 1, 1, { aim: 'hex', when: 'night' }, '{n} wolves run in from the woods and stay for the night.', { n: [2, 3, 4] });

@@ -10,11 +10,13 @@ export class Cam {
   jolt(n: number) { this.jolted = Math.min(1, Math.max(this.jolted, n)); }
   /** Slide by so many metres to the right and away. */
   slide(right: number, up: number) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); this.aim(this.gx + right * c + up * s, this.gz - right * s + up * c); }
+  /** Slide by so many metres of ground. */
+  drag(dx: number, dz: number) { this.aim(this.gx + dx, this.gz + dz); }
   aim(x: number, z: number) { const d = Math.sqrt(x * x + z * z), k = d > REACH ? REACH / d : 1; this.gx = x * k; this.gz = z * k; }
   zoom(by: number) { this.gd = clamp(this.gd * Math.exp(by), 16, 52); }
   turn(by: number) { this.gyaw += by; }
   /** Back to where the whole map fits. */
-  home(aspect = 1.7) { this.gx = 0; this.gz = 0; this.gyaw = 0; this.gd = aspect < 1 ? 50 : clamp(37 * 1.55 / aspect, 34, 50); }
+  home(aspect = 1.7) { this.gx = 0; this.gz = 0; this.gyaw = 0; this.gd = aspect < 1 ? 50 : clamp(40 * 1.55 / aspect, 38, 52); }
   snap() { this.tx = this.gx; this.tz = this.gz; this.dist = this.gd; this.yaw = this.gyaw; this.update(0); }
   update(dt: number) {
     const k = 1 - Math.exp(-dt * 9); this.tx += (this.gx - this.tx) * k; this.tz += (this.gz - this.tz) * k; this.dist += (this.gd - this.dist) * k; this.yaw += (this.gyaw - this.yaw) * k;
