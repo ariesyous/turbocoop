@@ -29,9 +29,9 @@ export function worksStep(c: Ctx) {
     q.hurtT = Math.max(0, q.hurtT - TICK); q.cd -= TICK;
     const ground = (r: number) => c.foes.filter((b) => b.hp > 0 && away(b, h) <= r + FOES[b.k].wide * 0.5);
     switch (q.k) {
-      case 'spikes': if (q.cd <= 0) { const on = ground(D * 0.55).filter((b) => !FOES[b.k].over); if (on.length) { q.cd = def.every!; emit(c.w, c.side, 'spikes', h.x, h.z); for (const b of on) hurt(c, b, hit, null); } } break;
-      case 'brazier': if (!rain) for (const b of ground(D * 2.3)) hurt(c, b, hit * TICK, null, true); break;
-      case 'hives': for (const b of ground(D * 1.4)) hurt(c, b, hit * TICK, null, true); break;
+      case 'spikes': if (q.cd <= 0) { const on = ground(D * 0.55).filter((b) => !FOES[b.k].over); if (on.length) { q.cd = def.every!; emit(c.w, c.side, 'spikes', h.x, h.z); for (const b of on) hurt(c, b, hit, null, false, 'spikes'); } } break;
+      case 'brazier': if (!rain) for (const b of ground(D * 2.3)) hurt(c, b, hit * TICK, null, true, 'brazier'); break;
+      case 'hives': for (const b of ground(D * 1.4)) hurt(c, b, hit * TICK, null, true, 'hives'); break;
       case 'lamp': for (const b of c.folk) if (b.hp > 0 && away(b, h) <= D * 2.4) b.hp = Math.min(b.max, b.hp + at(byKind.lamp.n, q.r) * TICK); break;
       case 'bell': if (!q.n) { const on = ground(D * 3.3); if (on.length >= 3 || on.some((b) => b.boss || b.elite || away(b, h) < D * 1.5)) { q.n = 1; emit(c.w, c.side, 'bell', h.x, h.z, D * 3.3); for (const b of on) stun(b, at(byKind.bell.n, q.r)); } } break;
       case 'tower': case 'ballista': {
@@ -42,7 +42,7 @@ export function worksStep(c: Ctx) {
         q.cd = def.every!;
         if (q.k === 'tower') { emit(c.w, c.side, 'shoot', h.x, h.z); shoot(c, { x: h.x, z: h.z, id: q.id }, best, { k: 'arrow', foe: false, dmg: hit, speed: 17 }); break; }
         const l = away(best, h) || 1, ex = h.x + ((best.x - h.x) / l) * r, ez = h.z + ((best.z - h.z) / l) * r;
-        for (const b of along(c.foes, h.x, h.z, ex, ez, 0.5)) hurt(c, b, hit, null);
+        for (const b of along(c.foes, h.x, h.z, ex, ez, 0.5)) hurt(c, b, hit, null, false, 'ballista');
         emit(c.w, c.side, 'beam', h.x, h.z, 1, `${ex.toFixed(2)},${ez.toFixed(2)}`);
       }
     }
@@ -61,20 +61,22 @@ export function shotsStep(c: Ctx) {
     const dx = o.tx - o.x, dz = o.tz - o.z, d = Math.sqrt(dx * dx + dz * dz), m = o.speed * TICK;
     if (d > m) { o.x += (dx / d) * m; o.z += (dz / d) * m; continue; }
     o.speed = 0; o.x = o.tx; o.z = o.tz;
-    const by = s.bodies.find((v) => v.id === o.by) ?? null, land = (t: Body, n: number) => { hurt(c, t, n, by); if (t.hp > 0) { if (o.burn) burn(t, o.burn); if (o.slow) { t.slowT = Math.max(t.slowT, o.slow); } } };
+    const by = s.bodies.find((v) => v.id === o.by) ?? null, src = by ? (by.foe ? '' : by.k) : (s.works.find((v) => v.id === o.by)?.k ?? ''), land = (t: Body, n: number) => { hurt(c, t, n, by, false, src); if (t.hp > 0) { if (o.burn) burn(t, o.burn, src); if (o.slow) { t.slowT = Math.max(t.slowT, o.slow); } } };
     if (o.splash) { emit(c.w, c.side, 'burst', o.x, o.z, o.splash, o.k); for (const t of near(o.foe ? c.folk : c.foes, o.x, o.z, o.splash)) land(t, o.dmg); if (q) harm(c, q, o.dmg, by); }
     else if (b) land(b, o.dmg); else if (q) harm(c, q, o.dmg, by);
   }
   s.shots = s.shots.filter((o) => o.speed > 0);
 }
 
+/** Which card each patch of ground came from. */
+const FROM: Record<string, string> = { bomb: 'firebomb', arrows: 'arrows', dawn: 'dawnfall', bees: 'hives' };
 export function zonesStep(c: Ctx) {
   const { s } = c;
   for (const o of s.zones) {
-    const on = near(o.foe ? c.folk : c.foes, o.x, o.z, o.r); o.t -= TICK;
-    for (const b of on) { if (o.dps) hurt(c, b, o.dps * TICK, null, true); if (o.slow) b.slowT = Math.max(b.slowT, 0.2); }
+    const src = FROM[o.k] ?? '', on = near(o.foe ? c.folk : c.foes, o.x, o.z, o.r); o.t -= TICK;
+    for (const b of on) { if (o.dps) hurt(c, b, o.dps * TICK, null, true, src); if (o.slow) b.slowT = Math.max(b.slowT, 0.2); }
     if (o.t > 0) continue;
-    if (o.dmg || o.stun) { if (o.dmg) emit(c.w, c.side, 'burst', o.x, o.z, o.r, o.k); for (const b of on) if (b.hp > 0) { hurt(c, b, o.dmg, null); if (b.hp > 0) { if (o.stun) stun(b, o.stun); if (o.burn) burn(b, o.burn); } } }
+    if (o.dmg || o.stun) { if (o.dmg) emit(c.w, c.side, 'burst', o.x, o.z, o.r, o.k); for (const b of on) if (b.hp > 0) { hurt(c, b, o.dmg, null, false, src); if (b.hp > 0) { if (o.stun) stun(b, o.stun); if (o.burn) burn(b, o.burn, src); } } }
   }
   s.zones = s.zones.filter((o) => o.t > 0);
 }

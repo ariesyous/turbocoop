@@ -23,8 +23,8 @@ const landsFor = (seed: number, act: number): Land[] => shuffle(stream(seed, LAN
 
 function threat(seed: number, hard: number, night: number, option: number, land: Land, twist: Twist, prize: Prize): Threat {
   const s = stream(seed, THREAT, night * 8 + option), boss = bossNight(night) ? pick(stream(seed, THREAT, night * 8 + 7), land.bosses) : '';
-  let left = T.budget(night) * [0.78, 1, 1.14, 1.3][hard] * (boss ? 0.5 : 1) * (twist === 'quiet' ? 0.68 : twist === 'swarm' ? 1.12 : twist === 'alpha' ? 0.72 : 1);
-  const roads = shuffle(s, [0, 1, 2, 3, 4, 5]).slice(0, night < 3 ? 1 : night < 8 ? 2 : 2 + roll(s, 2)), mobs = land.mobs, groups: Threat['groups'] = [], rush = T.rush(night);
+  let left = T.budget(night) * [0.57, 1.05, 1.26, 1.46][hard] * (boss ? 0.5 : 1) * (twist === 'quiet' ? 0.78 : twist === 'swarm' ? 1.12 : twist === 'alpha' ? 0.72 : 1);
+  const all = shuffle(s, [0, 1, 2, 3, 4, 5]), roads = all.slice(0, night < 4 ? 1 : night < 9 ? 2 : 2 + roll(s, 2)), mobs = land.mobs, groups: Threat['groups'] = [], rush = T.rush(night);
   // Small ones come most often at first; as the nights go on the larger ones take over.
   const third = ((night - 1) % 5) / 4, weight = mobs.map((k, i) => (FOES[k].cost > left * 0.45 ? 0 : twist === 'swarm' ? (i ? 0 : 1) : 1 + (1 - i / mobs.length) * 2 * (1 - third) + (i / mobs.length) * 2 * third));
   if (boss) groups.push({ k: boss, n: 1, gate: roads[0], t: 7, gap: 0, elite: false });
@@ -33,6 +33,8 @@ function threat(seed: number, hard: number, night: number, option: number, land:
     const k = mobs[weighted(s, weight)], c = FOES[k].cost, n = Math.max(1, Math.min(9, Math.round(Math.min(left, T.budget(night) * range(s, 0.22, 0.42)) / c)));
     left -= n * c; groups.push({ k, n, gate: roads[i % roads.length], t: Math.round(range(s, 0, rush) * (i ? 1 : 0.2)), gap: k === mobs[0] ? 0.7 : 1.2, elite: false });
   }
+  // A few quick ones try a road of their own, so it is never enough to watch only one side.
+  if (night > 2 && !boss && twist !== 'quiet') groups.push({ k: land.sneak, n: Math.max(2, Math.min(9, Math.round((T.budget(night) * T.sneaks) / FOES[land.sneak].cost))), gate: all[roads.length], t: Math.round(range(s, 3, rush * 0.7)), gap: 0.6, elite: false });
   return { night, land: land.k, twist, boss, prize, groups: groups.sort((a, b) => a.t - b.t) };
 }
 

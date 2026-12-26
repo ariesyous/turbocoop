@@ -32,6 +32,14 @@ for (const h of a.split(' ')) for (const w of c.split(' ')) {
   console.log(`${h.padEnd(9)}${w.padEnd(9)} won ${pct(r.filter((x) => x.won).length, r.length).padStart(4)} of ${r.length}  minutes ${(r.reduce((n, x) => n + x.minutes, 0) / r.length).toFixed(1)}  longest night ${Math.max(...r.map((x) => x.longest))}s  coins ${Math.round(r.reduce((n, x) => n + x.coins, 0) / r.length)}  lost on ${Object.entries(at).map(([n, c]) => `${n}x${c}`).join(' ') || 'none'}`);
 }
 if (log) for (const x of out.sort((p, q) => p.seed - q.seed)) console.log(x.warden, HARD[x.hard], x.seed, x.won ? 'WON' : 'lost', '\n  ' + x.log.join('\n  '));
+// How each boss does: runs it ended, and how much of the hearth it takes from the rest.
+const boss = {};
+for (const x of out) x.log.forEach((l, i) => { const k = /^\d+:\w+(?:\/\w+)?\/(greyjaw|chief|king|broodmother|miremother|giant|drake|regent) .*hearth (\d+)>(-?\d+)/.exec(l); if (!k) return; const b = (boss[k[1]] ??= { met: 0, lost: 0, bite: 0 }); b.met++; if (!x.won && i === x.log.length - 1) b.lost++; else b.bite += k[2] - k[3]; });
+// Whether nights hurt a little, or only ever all at once: how often an ordinary one costs some of the hearth, by thirds of the run.
+const nibble = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+for (const x of out) for (const l of x.log) { const k = /^(\d+):(\S+) .*hearth (\d+)>(-?\d+)/.exec(l); if (!k || k[1] % 5 === 0) continue; const q = nibble[Math.floor(k[1] / 5)], d = k[3] - k[4]; q[0]++; if (d > 0) { q[1]++; q[2] += d; } }
+console.log('\nOrdinary nights that cost some hearth: ' + nibble.map(([n, hit, sum], i) => `${['1-4', '6-9', '11-14'][i]} ${pct(hit, n)} (${(sum / Math.max(1, hit)).toFixed(0)} each)`).join(', '));
+console.log('Bosses: ' + Object.entries(boss).map(([k, b]) => `${k} ended ${pct(b.lost, b.met)} of ${b.met}, else took ${Math.round(b.bite / Math.max(1, b.met - b.lost))}`).join('; '));
 // Which picks go with winning. Anything far from the rest needs a look.
 const cards = {}, all = out.filter((x) => x.won).length / out.length;
 for (const x of out) for (const k of new Set([...x.picked, ...x.charms.map((q) => '*' + q)])) { cards[k] ??= [0, 0]; cards[k][0]++; if (x.won) cards[k][1]++; }

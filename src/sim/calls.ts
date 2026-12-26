@@ -39,7 +39,7 @@ export function cast(c: Ctx, seat: number, card: Card, hex: number) {
       mine.discard.splice(i, 1); s.placed.push(p); const b = stand(w, s, p); b.hp = (b.max * n) / 100; c.folk.push(b); emit(w, c.side, 'revive', b.x, b.z); break;
     }
     case 'stoke': s.hearth = Math.min(s.hearthMax, s.hearth + n); emit(w, c.side, 'heal', 0, 0, n, 'hearth'); break;
-    case 'storm': for (let i = 0; i < 10; i++) { const up = c.foes.filter((b) => b.hp > 0); if (!up.length) break; const b = up[roll(w, up.length)]; emit(w, c.side, 'chain', b.x, b.z, 0, 'sky'); hurt(c, b, n, null); if (b.hp > 0) stun(b, 0.3); } break;
+    case 'storm': for (let i = 0; i < 10; i++) { const up = c.foes.filter((b) => b.hp > 0); if (!up.length) break; const b = up[roll(w, up.length)]; emit(w, c.side, 'chain', b.x, b.z, 0, 'sky'); hurt(c, b, n, null, false, 'storm'); if (b.hp > 0) stun(b, 0.3); } break;
   }
 }
 /** Which road a hex is nearest to. */

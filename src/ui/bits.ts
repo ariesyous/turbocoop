@@ -1,6 +1,7 @@
 /** Pieces that every screen shares: pictures, signs, card faces, and what a tooltip says. */
 import { ICON_KEYS } from '../render/icons';
 import type { View } from '../render/view';
+import { holdsOf } from '../sim/bodies';
 import { BONDS, countTags } from '../sim/bonds';
 import { at, byKind, CARDS, EXTRAS, RARITY, scaled, textOf } from '../sim/cards';
 import { charmOf } from '../sim/charms';
@@ -19,6 +20,7 @@ export function put(e: Element, html: string) { if (LAST.get(e) !== html) { LAST
 
 /** Small flat signs that sit in a line of text. */
 const PATHS: Record<string, string> = {
+  hold: 'M8 1 14 3v5c0 3.600-2.600 5.800-6 7-3.400-1.200-6-3.400-6-7V3z',
   heart: 'M8 14 2 8a3.6 3.6 0 0 1 6-4 3.6 3.6 0 0 1 6 4z', sword: 'M13.5 1.5 14.5 2.5 14 6 7.5 11.5 4.5 8.5 10 2zM3 8.6 7.4 13l-1.2 1.2-1.6-1.6L2.6 14.5 1.5 13.4 3.4 11.4 1.8 9.8z',
   range: 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 2.4a4.6 4.6 0 1 1 0 9.2 4.6 4.6 0 0 1 0-9.2zM8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', folk: 'M8 1.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM2.5 15c0-4 2-6.3 5.5-6.3s5.5 2.3 5.5 6.3z',
   boss: 'M8 1a6.2 6.2 0 0 0-6.2 6.2c0 2 .9 3.3 2.2 4.3V15h8v-3.5c1.300-1 2.200-2.300 2.200-4.300A6.200 6.200 0 0 0 8 1zM5.500 6a1.600 1.600 0 1 1 0 3.200 1.600 1.600 0 0 1 0-3.200zm5 0a1.600 1.600 0 1 1 0 3.200 1.600 1.600 0 0 1 0-3.200z',
@@ -48,7 +50,7 @@ const num = (n: number) => String(Math.round(n * 10) / 10);
 /** Health, damage and reach, as they are at a rank. */
 function stats(k: string, r: number): string {
   const c = byKind[k], f = c.folk, w = c.work;
-  if (f) return `<span>${sign('heart')}${scaled(f.hp, r)}</span>${f.dmg ? `<span>${sign('sword')}${scaled(f.dmg, r)}</span>` : ''}${f.range ? `<span>${sign('range')}${f.range}</span>` : ''}`;
+  if (f) return `<span>${sign('heart')}${scaled(f.hp, r)}</span>${f.dmg ? `<span>${sign('sword')}${scaled(f.dmg, r)}</span>` : ''}${f.range ? `<span>${sign('range')}${f.range}</span>` : ''}${holdsOf(k, r) > 1 ? `<span>${sign('hold')}${k === 'knight' ? 'all' : holdsOf(k, r)}</span>` : ''}`;
   if (w) return w.hp ? `<span>${sign('heart')}${scaled(w.hp, r)}</span>${w.range ? `<span>${sign('range')}${w.range}</span>` : ''}` : '<span>Trap</span>';
   return `<span>${c.call!.when === 'night' ? 'Night' : c.call!.when === 'day' ? 'Day' : 'Any time'}</span>`;
 }
@@ -62,11 +64,13 @@ export function cardFace(k: string, r: number, o: { cost?: number; cls?: string;
 export const prizeText = (p: Prize) => (p.k === 'coins' ? `${p.n} coin${p.n === 1 ? '' : 's'}` : p.k === 'heal' ? `+${p.n} hearth` : p.k === 'card' ? 'A fine card' : p.k === 'charm' ? 'A charm' : 'Better card');
 export const PRIZE_TIP: Record<Prize['k'], string> = { coins: 'Coins to spend when a trader comes by.', heal: 'The hearth gets this much health back.', card: 'Pick from uncommon, rare and guest cards, as well as your usual pick.', charm: 'Pick a charm. It hangs by the hearth and helps for the rest of the run.', forge: 'Raise one of your cards by a rank.' };
 
+/** What the little signs on a card stand for. */
+const KEY = `<small class="key">${sign('heart')} health ${sign('sword')} damage ${sign('range')} reach ${sign('hold')} monsters kept busy</small>`;
 /** What a tooltip says. `spec` is what is written in an element's data-tip: the sort of thing, then which one. */
 export function tipFor(spec: string, w: World | null): string {
   const [sort, k, extra] = spec.split(':'), box = (title: string, body: string, more = '') => `<b>${title}</b>${more}<p>${body}</p>`;
   switch (sort) {
-    case 'card': return `<div class="tipcard">${cardFace(k, Number(extra) || 1)}</div>${rankLine(k, Number(extra) || 1)}`;
+    case 'card': return `<div class="tipcard">${cardFace(k, Number(extra) || 1)}</div>${rankLine(k, Number(extra) || 1)}${byKind[k].folk ? KEY : ''}`;
     case 'foe': { const f = FOES[k], g = w ? toughness(w, k, extra === 'x') : f; return box(f.name, f.about, `<div class="stats"><span>${sign('heart')}${g.hp}</span><span>${sign('sword')}${Math.round(g.dmg)}</span><span>${sign('bite')}${f.bite}</span></div>`) + `<small>${sign('bite')} is what it takes from the hearth if it gets there.</small>`; }
     case 'charm': { const c = charmOf(k); return box(c.name, c.text); }
     case 'bond': { const b = BONDS[k as Tag], n = w ? countTags(w.sides[0])[k as Tag] : 0, have = w ? w.sides[0].bonds[k as Tag] : 0; return `<b>${b.name}</b><p>${n} different ${b.name.toLowerCase()} folk on the map.</p><ul><li class="${have >= 1 ? 'on' : ''}"><i>${b.need[0]}</i>${b.text[0]}</li><li class="${have >= 2 ? 'on' : ''}"><i>${b.need[1]}</i>${b.text[1]}</li></ul>`; }

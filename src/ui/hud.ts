@@ -47,7 +47,7 @@ export class Hud {
     put(e.coins, String(p.coins)); const limit = limitOf(w, s), out = folkOut(s); put(e.folk, `${out}/${limit}`); e.folk.parentElement!.classList.toggle('full', out >= limit);
     const n = countTags(s); put(e.bonds, TAGS.filter((t) => n[t]).sort((a, b) => s.bonds[b] - s.bonds[a] || n[b] - n[a]).map((t) => `<span class="bond ${t} on${s.bonds[t]}" data-tip="bond:${t}"><i></i>${BONDS[t].name}<b>${n[t]}/${BONDS[t].need[s.bonds[t] ? 1 : 0]}</b></span>`).join(''));
     put(e.charms, s.charms.map((k) => `<span data-tip="charm:${k}">${pic('icon', k)}</span>`).join(''));
-    put(e.track, `<b class="disp">${night ? 'Night' : w.phase === 'dawn' ? 'Dawn after night' : 'Day'} ${w.night}</b><div>${Array.from({ length: NIGHTS }, (_, i) => { const d = i + 1; return `<i class="${d < w.night || (d === w.night && busy) ? 'past' : d === w.night ? 'now' : ''}${bossNight(d) ? ' boss' : ''}">${bossNight(d) ? sign('boss') : ''}</i>`; }).join('')}</div>`);
+    put(e.track, `<b class="disp">${night || (w.phase === 'over' && !w.won) ? 'Night' : busy ? 'Dawn after night' : 'Day'} ${w.night}</b><div>${Array.from({ length: NIGHTS }, (_, i) => { const d = i + 1; return `<i class="${d < w.night || (d === w.night && busy) ? 'past' : d === w.night ? 'now' : ''}${bossNight(d) ? ' boss' : ''}">${bossNight(d) ? sign('boss') : ''}</i>`; }).join('')}</div>`);
     e.speeds.hidden = !night; e.speeds.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', o.speed === i + 1)); e.hold.hidden = !night; put(e.hold, sign(o.hold ? 'play' : 'pause')); this.root.classList.toggle('held', o.hold && night);
 
     // What is coming, by day, and how much of it is left, by night.

@@ -15,6 +15,8 @@ export interface Folk {
   /** Radius of blows that hit everything near, in metres. */
   area?: number;
   burn?: number; slow?: number; stun?: number;
+  /** How many monsters they can keep busy at once. The rest walk on by. One, unless it says so, and one more with each rank. */
+  holds?: number;
   /** Which target they like best. */
   likes?: 'first' | 'strong';
 }
@@ -39,29 +41,29 @@ const work = (k: string, name: string, cost: number, rare: CardDef['rare'], w: B
 const call = (k: string, name: string, cost: number, rare: CardDef['rare'], c: Call, text: string, o: Partial<CardDef> = {}) => LIST.push({ k, name, sort: 'call', cost, rare, tags: [], text, call: c, ...o });
 
 // Folk of the village.
-folk('guard', 'Village Guard', 1, 0, ['guard'], { hp: 120, dmg: 8, every: 1, act: 'strike' }, 'Sturdy. Holds monsters up so others can hit them.');
+folk('guard', 'Village Guard', 1, 0, ['guard'], { hp: 120, dmg: 8, every: 1, act: 'strike', holds: 3 }, 'Sturdy. Keeps up to {n} monsters busy, so they do not walk on to the hearth.', { n: [3, 4, 5] });
 folk('archer', 'Lookout', 1, 0, ['hunter'], { hp: 45, dmg: 9, every: 1.1, act: 'shoot', range: 4 }, 'Shoots whatever is closest to the hearth.');
-folk('woodcutter', 'Woodcutter', 2, 0, ['forge'], { hp: 95, dmg: 12, every: 1.4, act: 'cleave', area: 2.1 }, 'Every swing hits everything in front.');
+folk('woodcutter', 'Woodcutter', 2, 0, ['forge'], { hp: 105, dmg: 14, every: 1.4, act: 'cleave', area: 2.1, holds: 2 }, 'Every swing hits everything in front.');
 folk('healer', 'Herb Healer', 2, 0, ['hearth'], { hp: 55, dmg: 9, every: 1.4, act: 'heal', range: 3 }, 'Heals whoever is hurt most.');
 folk('farmer', 'Farmer', 1, 0, ['hearth'], { hp: 70, dmg: 6, every: 1.1, act: 'strike' }, 'Earns {n} coins at dawn if still standing.', { n: [2, 3, 5] });
 folk('wolf', 'Tamed Wolf', 1, 0, ['wild'], { hp: 55, dmg: 7, every: 0.7, act: 'strike', speed: 4.6, leash: 8 }, 'Fast. Runs a long way out to meet trouble.');
-folk('bandit', 'Hired Bandit', 1, 0, ['outlaw'], { hp: 60, dmg: 14, every: 1, act: 'strike', leash: 4.8 }, 'Hits hard, falls easily.');
-folk('smith', 'Smith', 2, 0, ['forge', 'guard'], { hp: 110, dmg: 9, every: 1.3, act: 'strike' }, 'Mends works within 2 hexes, {n} health a second.', { n: [6, 10, 16] });
+folk('bandit', 'Hired Bandit', 1, 0, ['outlaw'], { hp: 68, dmg: 16, every: 1, act: 'strike', leash: 4.8 }, 'Hits hard, falls easily.');
+folk('smith', 'Smith', 2, 0, ['forge', 'guard'], { hp: 110, dmg: 9, every: 1.3, act: 'strike', holds: 2 }, 'Mends works within 2 hexes, {n} health a second.', { n: [6, 10, 16] });
 folk('poacher', 'Poacher', 2, 0, ['outlaw', 'hunter'], { hp: 50, dmg: 8, every: 1.3, act: 'shoot', range: 4, burn: 4 }, 'Poisoned arrows do {n} more a second for 4 seconds.', { n: [4, 7, 11] });
 folk('pedlar', 'Pedlar', 1, 1, ['outlaw', 'hearth'], { hp: 50, dmg: 0, every: 9, act: 'none' }, 'Does not fight. Monsters that fall within 3 hexes pay {n}% more.', { n: [100, 175, 275] });
-folk('tusker', 'Tame Tusker', 2, 1, ['wild', 'guard'], { hp: 150, dmg: 12, every: 1.4, act: 'strike', speed: 3.4, leash: 6 }, 'Charges. The first blow of each fight does {n} times the damage and stuns.', { n: [3, 3, 3] });
+folk('tusker', 'Tame Tusker', 2, 1, ['wild', 'guard'], { hp: 150, dmg: 12, every: 1.4, act: 'strike', speed: 3.4, leash: 6, holds: 3 }, 'Charges. The first blow of each fight does {n} times the damage and stuns.', { n: [3, 3, 3] });
 folk('horn', 'Horn Blower', 2, 1, ['guard', 'hearth'], { hp: 70, dmg: 0, every: 9, act: 'none' }, 'Does not fight. Folk within 2 hexes strike {n}% faster.', { n: [25, 40, 60] });
 folk('miner', 'Old Miner', 2, 1, ['forge', 'outlaw'], { hp: 70, dmg: 16, every: 2.1, act: 'lob', range: 3, area: 2 }, 'Lobs powder kegs that hit everything where they land.');
 folk('imp', 'Cinder Imp', 2, 1, ['wild', 'forge'], { hp: 50, dmg: 8, every: 1.6, act: 'lob', range: 3, area: 1.4, burn: 5 }, 'Throws fire. Whatever it hits burns for {n} a second.', { n: [5, 8, 13] });
 folk('longbow', 'Longbow', 3, 1, ['hunter', 'guard'], { hp: 55, dmg: 38, every: 2.6, act: 'shoot', range: 6, likes: 'strong' }, 'Shoots a very long way, at whatever has the most health.');
-folk('knight', 'Barrow Knight', 3, 1, ['guard'], { hp: 270, dmg: 18, every: 1.5, act: 'strike', speed: 2.2, wide: 0.55 }, 'Monsters within 2 hexes go for the knight first.');
+folk('knight', 'Barrow Knight', 3, 1, ['guard'], { hp: 330, dmg: 20, every: 1.5, act: 'strike', speed: 2.2, wide: 0.55, holds: 9 }, 'Every monster within 2 hexes goes for the knight, however many there are.');
 folk('keeper', 'Wolf Keeper', 3, 1, ['wild', 'hunter'], { hp: 60, dmg: 9, every: 1.2, act: 'shoot', range: 3 }, 'Two wolves of rank {n} come along each night.', { n: [1, 2, 3] });
 folk('witch', 'Snow Witch', 3, 1, ['hearth', 'wild'], { hp: 55, dmg: 10, every: 1.5, act: 'chain', range: 4, slow: 2 }, 'Frost leaps between {n} monsters and slows them.', { n: [3, 4, 5] });
-folk('redcloak', 'Red Cloak', 3, 2, ['guard', 'outlaw'], { hp: 170, dmg: 20, every: 0.9, act: 'strike', speed: 3.6, leash: 5.5, area: 2.6 }, 'A hero. Every third blow strikes everything around, twice as hard.');
-folk('brute', 'Snow Brute', 4, 2, ['wild', 'forge'], { hp: 330, dmg: 26, every: 2.2, act: 'slam', area: 2.7, wide: 0.7, speed: 2.2, stun: 0.6 }, 'Slams the ground, stunning everything near.');
+folk('redcloak', 'Red Cloak', 3, 2, ['guard', 'outlaw'], { hp: 170, dmg: 20, every: 0.9, act: 'strike', speed: 3.6, leash: 5.5, area: 2.6, holds: 3 }, 'A hero. Every third blow strikes everything around, twice as hard.');
+folk('brute', 'Snow Brute', 4, 2, ['wild', 'forge'], { hp: 330, dmg: 26, every: 2.2, act: 'slam', area: 2.7, wide: 0.7, speed: 2.2, stun: 0.6, holds: 4 }, 'Slams the ground, stunning everything near.');
 // Guests, from another game entirely.
-folk('quickstep', 'Quickstep', 3, 3, ['guest', 'wild'], { hp: 120, dmg: 15, every: 0.8, act: 'dash', range: 4, speed: 5 }, 'Dashes from monster to monster and hits everything on the way.');
-folk('tonnage', 'Tonnage', 4, 3, ['guest', 'guard'], { hp: 340, dmg: 42, every: 2.8, act: 'leap', range: 4, area: 3, wide: 0.65, speed: 2.2, stun: 1 }, 'Leaps on the thickest crowd. The landing stuns.');
+folk('quickstep', 'Quickstep', 3, 3, ['guest', 'wild'], { hp: 120, dmg: 15, every: 0.8, act: 'dash', range: 4, speed: 5, holds: 2 }, 'Dashes from monster to monster and hits everything on the way.');
+folk('tonnage', 'Tonnage', 4, 3, ['guest', 'guard'], { hp: 340, dmg: 42, every: 2.8, act: 'leap', range: 4, area: 3, wide: 0.65, speed: 2.2, stun: 1, holds: 5 }, 'Leaps on the thickest crowd. The landing stuns.');
 folk('plumbline', 'Plumbline', 4, 3, ['guest', 'forge'], { hp: 85, dmg: 20, every: 1.5, act: 'beam', range: 6 }, 'A ruled beam goes through everything in a line.');
 
 // Works.
@@ -100,7 +102,7 @@ export const CARDS = LIST;
 export const byKind: Record<string, CardDef> = Object.fromEntries(LIST.map((c) => [c.k, c]));
 /** Things that fight for you without being cards. */
 export const EXTRAS: Record<string, Folk & { name: string }> = {
-  freight: { name: 'Freight Train', hp: 900, dmg: 60, every: 0.7, act: 'dash', range: 8, speed: 7, wide: 0.8, area: 2.2 },
+  freight: { name: 'Freight Train', hp: 900, dmg: 60, every: 0.7, act: 'dash', range: 8, speed: 7, wide: 0.8, area: 2.2, holds: 9 },
 };
 
 export const RARITY = ['Common', 'Uncommon', 'Rare', 'Guest'];
@@ -110,6 +112,6 @@ export const textOf = (k: string, r: number) => { const c = byKind[k]; return c.
 /** Whether playing one copy onto another makes it stronger. Mud is mud. */
 export const canRank = (k: string) => k !== 'snare';
 
-/** Not there from the start. Each bit of renown opens the next. Only add to the end: run codes hold how many are open. */
-export const LOCKED = ['tusker', 'bell', 'horn', 'howl', 'quickstep', 'imp', 'arrows', 'keeper', 'lamp', 'tonnage', 'knight', 'ballista', 'witch', 'storm', 'plumbline', 'redcloak', 'dawnfall', 'brute'];
+/** Not there from the start. They make runs more varied and not easier: `npm run sweep` with 0 and with 18 of them should come out about the same. Each bit of renown opens the next. Only add to the end: run codes hold how many are open. */
+export const LOCKED = ['tusker', 'bell', 'horn', 'howl', 'tonnage', 'pedlar', 'arrows', 'imp', 'lamp', 'hives', 'plumbline', 'getup', 'knight', 'barter', 'dawnfall', 'frost', 'fieldforge', 'brute'];
 export const openCards = (pool: number) => { const shut = new Set(LOCKED.slice(pool)); return LIST.filter((c) => !shut.has(c.k)); };

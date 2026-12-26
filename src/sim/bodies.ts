@@ -51,7 +51,7 @@ function pace(c: Ctx, b: Body): number {
 /** What goes on by itself: poison, cold, and getting over a knock. Returns false if they can do nothing this step. */
 function wear(c: Ctx, b: Body): boolean {
   b.hurtT = Math.max(0, b.hurtT - TICK); b.slowT = Math.max(0, b.slowT - TICK); b.hasteT = Math.max(0, b.hasteT - TICK); b.weakT = Math.max(0, b.weakT - TICK);
-  if (b.burnT > 0) { b.burnT -= TICK; hurt(c, b, b.burnD * TICK, null, true); if (b.burnT <= 0) b.burnD = 0; }
+  if (b.burnT > 0) { b.burnT -= TICK; hurt(c, b, b.burnD * TICK, null, true, b.burnK); if (b.burnT <= 0) b.burnD = 0; }
   if (b.hp <= 0) return false;
   if (b.stunT > 0) { b.stunT -= TICK; return false; }
   return true;
@@ -148,6 +148,15 @@ function lure(c: Ctx, b: Body): Body | Work | null {
 export const isWork = (o: Body | Work): o is Work => 'hex' in o;
 const spot = (o: Body | Work) => (isWork(o) ? HEXES[o.hex] : o);
 
+/** How many monsters somebody can keep busy. */
+export const holdsOf = (k: string, r: number) => (folkOf(k).holds ?? 1) + r - 1;
+/** Whether this one stops for somebody. Archers and bosses always do. The quick ones only for whoever is after them, and nobody can keep more than so many busy. */
+function room(c: Ctx, b: Body, o: Body): boolean {
+  const f = FOES[b.k]; if (f.range || b.boss) return true; if (f.slips && o.aim !== b.id) return false;
+  if (!c.held) { c.held = new Map(); for (const q of c.foes) if (q.hp > 0 && q.aim && !FOES[q.k].range && !q.boss) c.held.set(q.aim, (c.held.get(q.aim) ?? 0) + 1); }
+  return (c.held.get(o.id) ?? 0) - (b.aim === o.id ? 1 : 0) < holdsOf(o.k, o.r);
+}
+
 export function foeStep(c: Ctx, b: Body) {
   const f = FOES[b.k]; b.walking = false;
   if (!wear(c, b)) return;
@@ -158,11 +167,12 @@ export function foeStep(c: Ctx, b: Body) {
   const close = 1.5 + f.wide; if (b.x * b.x + b.z * b.z < close * close) { atHearth(c, b); return; }
   // What is worth stopping for: a lure, the folk in the way, or a wall.
   let aim: Body | Work | null = lure(c, b); const r = f.range ?? 0;
-  if (!aim) { let d = r || 1.7 + f.wide; for (const o of c.folk) { const q = away(o, b) - (o.id === b.aim ? 0.6 : 0); if (o.hp > 0 && q < d) { d = q; aim = o; } } }
+  if (!aim) { let d = r || 1.7 + f.wide; for (const o of c.folk) { const q = away(o, b) - (o.id === b.aim ? 0.6 : 0); if (o.hp > 0 && q < d && room(c, b, o)) { d = q; aim = o; } } }
   if (!aim && f.wrecks && !f.over) { let d = r || 1.4 + f.wide; for (const q of c.s.works) if (q.max && q.hp > 0 && away(b, HEXES[q.hex]) < d) { d = away(b, HEXES[q.hex]); aim = q; } }
   const next = h < 0 ? GATES[b.home] : c.s.flow[h];
   if (!aim && !f.over && next > 0) { const q = wallOn(c.s, next); if (q && away(b, HEXES[next]) < 1.75 + f.wide) aim = q; }
-  b.aim = aim?.id ?? 0;
+  const was = b.aim; b.aim = aim?.id ?? 0;
+  if (c.held && was !== b.aim && !f.range && !b.boss) { if (was) c.held.set(was, (c.held.get(was) ?? 1) - 1); if (b.aim) c.held.set(b.aim, (c.held.get(b.aim) ?? 0) + 1); }
   if (aim) {
     const at2 = spot(aim), gap = away(b, at2), touch = r || (isWork(aim) ? 1.5 + f.wide : 0.6 + f.wide + 0.4);
     if (gap <= touch) { face(b, at2); strike(c, b, aim, p); return; }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { botMove } from '../src/sim/bot';
+import { SEEDS, readCode, writeCode } from '../src/sim/code';
 import { byKind, CARDS, canRank, LOCKED, openCards, textOf } from '../src/sim/cards';
 import { CHARMS } from '../src/sim/charms';
 import { monster } from '../src/sim/combat';
@@ -137,4 +138,22 @@ describe('charms, lands and bosses', () => {
 
 describe('whole runs', () => {
   for (const q of WARDENS) it(`can be played to the end as ${q.name}`, () => { let far = 0; for (let seed = 1; seed <= 4; seed++) { const r = playRun({ seed: seed * 7919, warden: q.k, hard: 0, pool: 18 }); expect(r.w.phase).toBe('over'); expect(r.longest).toBeLessThan(200); far = Math.max(far, r.w.night); } expect(far).toBe(15); });
+});
+
+describe('run codes', () => {
+  it('bring back the same run', () => { for (const q of WARDENS) for (let i = 0; i < 40; i++) { const c = { seed: (i * 26843543 + 5) % SEEDS, warden: q.k, hard: i % 4, pool: i % (LOCKED.length + 1) }; expect(readCode(writeCode(c))).toEqual(c); expect(readCode(` ${writeCode(c).toLowerCase().replace('-', '')} `)).toEqual(c); } });
+  it('notice typing mistakes', () => { const code = writeCode({ seed: 123456, warden: 'captain', hard: 1, pool: 3 }); let caught = 0; for (let i = 0; i < code.length; i++) if (code[i] !== '-') caught += Number(readCode(code.slice(0, i) + (code[i] === '7' ? '8' : '7') + code.slice(i + 1)) === null); expect(caught).toBeGreaterThanOrEqual(9); expect(readCode('hello')).toBeNull(); });
+});
+
+describe('mornings', () => {
+  it('never offer a charm twice', () => { for (let seed = 1; seed <= 12; seed++) { const { w } = playRun({ seed: seed * 101, hard: 0, pool: 18 }); const c = w.sides[0].charms; expect(new Set(c).size).toBe(c.length); } });
+});
+
+describe('holding monsters', () => {
+  /** One guard in the way of a crowd of slow monsters: how many ever stop for the guard at once. */
+  it('stops no more than somebody can keep busy', () => {
+    const w = fresh({ hard: 0 }), s = w.sides[0]; s.threat = { ...s.threat, groups: [{ k: 'bandit', n: 9, gate: 0, t: 0, gap: 0.05, elite: false }] };
+    w.seats[0].hand = [{ id: 900, k: 'guard', r: 1 }]; act(w, 0, { c: 'play', card: 900, hex: HEXES.findIndex((h) => h.q === 2 && h.r === 0) }); act(w, 0, { c: 'ready' });
+    let most = 0; for (let i = 0; i < 900 && w.phase === 'night'; i++) { step(w); const g = s.bodies.find((b) => b.card === 900); if (g) most = Math.max(most, s.bodies.filter((b) => b.foe && b.aim === g.id).length); } expect(most).toBe(3); expect(s.leaks).toBeGreaterThan(0);
+  });
 });

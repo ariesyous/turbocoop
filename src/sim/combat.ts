@@ -9,7 +9,7 @@ import { reroute } from './ground';
 import type { Body, EvKind, Side, Work, World, Zone } from './types';
 
 /** One side of the fight for one step, with everybody sorted. */
-export interface Ctx { w: World; s: Side; side: number; folk: Body[]; foes: Body[] }
+export interface Ctx { w: World; s: Side; side: number; folk: Body[]; foes: Body[]; /** How many monsters each of your folk is keeping busy, by id. */ held?: Map<number, number>; }
 
 export function emit(w: World, side: number, k: EvKind, x = 0, z = 0, n = 0, s = '') { w.events.push({ k, x, z, n, s, side }); }
 export const away = (a: { x: number; z: number }, b: { x: number; z: number }) => { const x = a.x - b.x, z = a.z - b.z; return Math.sqrt(x * x + z * z); };
@@ -28,13 +28,15 @@ export function might(c: Ctx, b: Body, to?: Body): number {
   return n;
 }
 
-export function hurt(c: Ctx, b: Body, n: number, by: Body | null, quiet = false) {
+/** `src` is the card that did it, when that is not whoever struck. */
+export function hurt(c: Ctx, b: Body, n: number, by: Body | null, quiet = false, src = by && !by.foe ? by.k : '') {
   if (b.hp <= 0 || n <= 0) return;
   const s = c.s;
   if (b.weakT > 0) n *= 2;
   if (!b.foe) { const g = s.bonds.guard, own = tagged(b, 'guard'); n *= g === 2 ? (own ? 0.6 : 0.75) : g === 1 && own ? 0.8 : 1; }
   if (b.foe && FOES[b.k].shield && b.n > 0 && !quiet) { b.n--; emit(c.w, c.side, 'block', b.x, b.z); return; }
   if (b.ward > 0) { const q = Math.min(b.ward, n); b.ward -= q; n -= q; if (n <= 0) { if (!quiet) emit(c.w, c.side, 'block', b.x, b.z); return; } }
+  if (b.foe && src) s.dealt[src] = (s.dealt[src] ?? 0) + Math.min(n, b.hp);
   b.hp -= n; if (!quiet) { b.hurtT = 0.2; emit(c.w, c.side, b.weakT > 0 ? 'crit' : 'hit', b.x, b.z, Math.round(n), b.k); }
   if (by && by.hp > 0) {
     if (by.foe ? FOES[by.k].drains : s.bonds.wild === 2 && tagged(by, 'wild')) heal(c, by, n * (by.foe ? 1 : 0.25), true);
@@ -97,17 +99,17 @@ export function zone(c: Ctx, o: Partial<Zone> & { k: string; x: number; z: numbe
 export function shove(list: Body[], x: number, z: number, r: number, by: number) {
   for (const b of near(list, x, z, r)) { if (b.boss) continue; const d = away(b, { x, z }) || 1; b.x += ((b.x - x) / d) * by; b.z += ((b.z - z) / d) * by; b.wind = 0; }
 }
-export const burn = (b: Body, dps: number, t = 4) => { if (dps * t > b.burnD * b.burnT) { b.burnD = dps; b.burnT = t; } };
+export const burn = (b: Body, dps: number, src = '', t = 4) => { if (dps * t > b.burnD * b.burnT) { b.burnD = dps; b.burnT = t; b.burnK = src; } };
 export const stun = (b: Body, t: number) => { b.stunT = Math.max(b.stunT, b.boss ? t * 0.35 : t); b.wind = 0; };
 
 /** Put somebody on the map. */
 export function spawn(w: World, o: Partial<Body> & { k: string; foe: boolean; x: number; z: number; hp: number }): Body {
   return { id: w.nextId++, seat: -1, card: 0, home: 0, r: 1, px: o.x, pz: o.z, fx: 0, fz: -1, max: o.hp, dmg: 0, cd: nextRandom(w) * 0.5, wind: 0, aim: 0, walking: false, stuck: 0,
-    hurtT: 0, stunT: 0, slowT: 0, burnT: 0, burnD: 0, hasteT: 0, weakT: 0, ward: 0, n: 0, t: 0, elite: false, boss: false, ...o };
+    hurtT: 0, stunT: 0, slowT: 0, burnT: 0, burnD: 0, burnK: '', hasteT: 0, weakT: 0, ward: 0, n: 0, t: 0, elite: false, boss: false, ...o };
 }
 /** How tough the night makes a monster. */
 export function toughness(w: World, k: string, elite = false): { hp: number; dmg: number } {
-  const f = FOES[k], hard = [0.8, 1, 1.18, 1.4][w.hard], night = f.boss ? 1 : w.night;
+  const f = FOES[k], hard = [0.74, 1, 1.2, 1.44][w.hard], night = f.boss ? 1 : w.night;
   return { hp: Math.round(f.hp * T.growHp(night) * hard * (elite ? 3 : 1)), dmg: f.dmg * T.growDmg(night) * (0.5 + hard / 2) * (elite ? 1.5 : 1) };
 }
 export function monster(w: World, k: string, x: number, z: number, elite = false): Body {

@@ -23,10 +23,10 @@ export interface Setup { seed: number; warden?: string; hard?: number; pool?: nu
 export function createWorld(o: Setup): World {
   const hard = o.hard ?? 1, warden = wardenOf(o.warden ?? 'captain').k;
   const w: World = { v: 1, seed: o.seed, mode: 'solo', hard, pool: o.pool ?? 0, tick: 0, night: 1, phase: 'day', won: false, rng: stream(o.seed, DECK).rng, nextId: 10, sides: [], seats: [], events: [] };
-  const hearth = T.hearth + [20, 0, 0, -10][hard], threat = threatsFor(o.seed, hard, 1, 'valley')[0];
+  const hearth = T.hearth + [25, 0, 0, -10][hard], threat = threatsFor(o.seed, hard, 1, 'valley')[0];
   const side: Side = {
     hearth, hearthMax: hearth, ground: makeGround(o.seed), flow: [], far: [], placed: [], bodies: [], works: [], shots: [], zones: [], coming: [], threat, options: [], charms: [],
-    bonds: Object.fromEntries(TAGS.map((t) => [t, 0])) as Side['bonds'], t: 0, done: false, fallen: [], purse: 0, powerT: 0, power: '', fused: null, fusedTonight: false, lashCd: 0, firstCall: true, stood: false, kills: 0, leaks: 0, bosses: 0,
+    bonds: Object.fromEntries(TAGS.map((t) => [t, 0])) as Side['bonds'], t: 0, done: false, fallen: [], purse: 0, powerT: 0, power: '', fused: null, fusedTonight: false, lashCd: 0, firstCall: true, stood: false, dealt: {}, kills: 0, leaks: 0, bosses: 0,
   };
   w.sides.push(side); reroute(side);
   const deck: Card[] = wardenOf(warden).deck.map((k) => ({ id: w.nextId++, k, r: 1 }));
@@ -56,7 +56,7 @@ export const ctxOf = (w: World, side: number): Ctx => { const s = w.sides[side];
 export function dusk(w: World) {
   w.phase = 'night'; emit(w, 0, 'dusk', 0, 0, w.night);
   w.sides.forEach((s, i) => {
-    Object.assign(s, { t: 0, done: false, coming: arrivals(s.threat), shots: [], zones: [], fallen: [], powerT: 0, power: '', fused: null, fusedTonight: false, firstCall: true, stood: false, lashCd: 0 });
+    Object.assign(s, { t: 0, done: false, coming: arrivals(s.threat), shots: [], zones: [], fallen: [], powerT: 0, power: '', fused: null, fusedTonight: false, firstCall: true, stood: false, lashCd: 0, dealt: {} });
     settle(w, s); const c = ctxOf(w, i);
     for (const b of c.folk) { b.ward += [0, 25, 70][s.bonds.hearth]; b.n = 0; if (has(s, 'drum')) b.hasteT = 10; if (b.k === 'keeper') pack(c, b.home, 2, at(byKind.keeper.n, b.r)); }
     if (has(s, 'whistle')) pack(c, NEXT[0].find((h) => !s.placed.some((p) => p.hexes.includes(h))) ?? 1, 2, w.night > 7 ? 2 : 1);

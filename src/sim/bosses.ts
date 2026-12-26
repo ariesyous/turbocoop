@@ -25,10 +25,10 @@ export function bossStep(c: Ctx, b: Body) {
     case 'chief': if (every(b, 11)) { say('howl'); bring(c, b, 'bandit', 1); bring(c, b, 'bowman', 1, 3); } break;
     case 'king': if (every(b, 12)) { say('raise'); bring(c, b, 'hollow', 2, 3); } break;
     case 'broodmother':
-      if (every(b, 7)) { b.n++; if (b.n % 2) { say('raise'); bring(c, b, 'spider', 2); } else for (const o of best(c, 2)) { stun(o, 2.5); emit(c.w, c.side, 'stun', o.x, o.z, 0, 'web'); } } break;
+      if (every(b, 6)) { b.n++; if (b.n % 2) { say('raise'); bring(c, b, 'spider', 3); } else for (const o of best(c, 2)) { stun(o, 2.5); emit(c.w, c.side, 'stun', o.x, o.z, 0, 'web'); } } break;
     case 'miremother':
-      if (b.hurtT <= 0) heal(c, b, 30 * TICK, true);
-      if (every(b, 6)) { say('howl'); for (const o of best(c, 3)) { mark(c, o.x, o.z, 2, 1.3, b.dmg * 0.8); } zone(c, { k: 'mud', foe: true, x: b.x, z: b.z, r: 3.5, t: 5, dps: 6, slow: true }); } break;
+      if (b.hurtT <= 0) heal(c, b, 20 * TICK, true);
+      if (every(b, 6)) { say('howl'); for (const o of best(c, 2)) { mark(c, o.x, o.z, 2, 1.3, b.dmg * 0.8); } zone(c, { k: 'mud', foe: true, x: b.x, z: b.z, r: 3.5, t: 5, dps: 6, slow: true }); } break;
     case 'giant': if (every(b, 8)) { say('howl'); for (const o of best(c, 2)) mark(c, o.x, o.z, 2.3, 1.2, b.dmg * 0.7, { stun: 0.8 }); } break;
     case 'drake': if (every(b, 6.5)) { say('howl'); const o = best(c, 1)[0]; const x = o?.x ?? 0, z = o?.z ?? 0, d = away(b, { x, z }) || 1; for (let i = 1; i <= 4; i++) mark(c, b.x + ((x - b.x) / d) * i * 2.3, b.z + ((z - b.z) / d) * i * 2.3, 1.7, 0.8 + i * 0.12, b.dmg * 0.75, { burn: 9 }); } break;
     case 'regent': if (every(b, 8)) { b.n++; if (b.n % 2) { say('raise'); bring(c, b, 'revenant', 1, 3); } else for (const o of best(c, 3)) { stun(o, 3); emit(c.w, c.side, 'stun', o.x, o.z, 0, 'sleep'); } } break;

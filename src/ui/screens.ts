@@ -14,10 +14,12 @@ import { cardFace, esc, make, nameOf, pic, prizeText, put, sign, wardenPic } fro
 import { compass, mobs } from './hud';
 
 /** What the night just gone did, for the top of the dawn screen. */
-export interface Tally { kills: number; coins: number; hearth: number; fell: string[] }
+export interface Tally { kills: number; coins: number; hearth: number; fell: string[]; /** Who did the most, best first. */ best: [string, number][] }
 export type Sub = '' | 'rank' | 'drop';
 
 const btn = (act: string, text: string, cls = '', off = false) => `<button class="btn ${cls}" data-do="${act}"${off ? ' disabled' : ''}>${text}</button>`;
+/** The picture on a card, whatever sort of card it is. */
+const photo = (k: string) => { const c = byKind[k]; return c ? pic(c.sort === 'call' ? 'icon' : c.sort, k) : pic('folk', k); };
 const coin = (n: number) => `<span class="coin">${pic('icon', 'coins')}${n}</span>`;
 
 export class Screens {
@@ -49,7 +51,7 @@ export class Screens {
     const kb = (k: string) => `<kbd>${k}</kbd>`;
     this.show('how', `<div class="sheet panel"><h2>How to play</h2><div class="how">
       <div>${pic('folk', 'guard')}<p><b>By day,</b> spend embers to put folk and works on the map. There is no clock. The orange arrows are the way tonight’s monsters will walk.</p></div>
-      <div>${pic('foe', 'wolf')}<p><b>By night,</b> everybody fights on their own. You can still play calls, use your warden’s power, pause, and speed things up.</p></div>
+      <div>${pic('foe', 'wolf')}<p><b>By night,</b> everybody fights on their own. Each of your folk can only keep so many monsters busy ${sign('hold')}, and the rest walk on to the fire. You can still play calls, use your warden’s power, pause, and speed things up.</p></div>
       <div>${pic('icon', 'heal')}<p><b>The hearth</b> is what you are protecting. If it goes out, the run is over. Hold it for ${NIGHTS} nights and you win. Bosses come on nights 5, 10 and 15.</p></div>
       <div>${pic('icon', 'forge')}<p><b>Stronger cards.</b> Play a card onto its match to raise its rank. Folk who fall go back to your discard pile, so you never lose a card.</p></div>
       <div>${pic('icon', 'rally')}<p><b>Bonds.</b> Two or four different folk of the same kind out at once make each other better. See the list on the left.</p></div>
@@ -81,7 +83,7 @@ export class Screens {
   }
   private owned(w: World, k: string) { return allCards(w, 0).filter((c) => c.k === k).length; }
   private heading(w: World, todo: Todo | undefined, sub: Sub) { return !todo ? (bossNight(w.night) ? 'Something new is moving in' : 'What comes next?') : todo.k === 'card' ? (todo.rare ? 'Your prize: a fine card' : 'Pick a card') : todo.k === 'charm' ? 'Your prize: a charm' : todo.k === 'forge' ? 'Your prize: a better card' : sub === 'rank' ? 'Which one gets better?' : sub === 'drop' ? 'Which one goes?' : 'A trader is at the gate'; }
-  private tally(t: Tally) { return `<span>${sign('sword')}${t.kills} felled</span>${t.coins ? `<span>${sign('star')}+${t.coins} coins</span>` : ''}${t.hearth < 0 ? `<span class="bad">${sign('bite')}${t.hearth} hearth</span>` : ''}${t.fell.length ? `<span class="bad" data-tip="say:Fallen:${esc(t.fell.map(nameOf).join(', '))}. Their cards are in your discard pile.">${t.fell.length} fell</span>` : ''}`; }
+  private tally(t: Tally) { return `<span>${sign('sword')}${t.kills} felled</span>${t.coins ? `<span>${sign('star')}+${t.coins} coins</span>` : ''}${t.hearth < 0 ? `<span class="bad">${sign('bite')}${t.hearth} hearth</span>` : ''}${t.fell.length ? `<span class="bad" data-tip="say:Fallen:${esc(t.fell.map(nameOf).join(', '))}. Their cards are in your discard pile.">${t.fell.length} fell</span>` : ''}${t.best.length ? `<span class="best"><small>Hit hardest</small>${t.best.map(([k, n]) => `<i data-tip="say:${esc(nameOf(k))}:${n} damage last night.">${photo(k)}${n}</i>`).join('')}</span>` : ''}`; }
   private threat(t: Threat, i: number, w: World) {
     const roads = roadsOf(t), land = landOf(t.land), fresh = t.land !== w.sides[0].threat.land, name = t.boss ? FOES[t.boss].name : fresh ? land.name : t.twist ? TWISTS[t.twist].name : 'A plain night';
     return `<button class="threat${t.boss ? ' boss' : ''} ${t.land}" data-do="threat:${i}"><h3 class="disp">${name}${compass(roads)}</h3><p>${fresh ? land.about : t.boss ? FOES[t.boss].about : t.twist ? TWISTS[t.twist].text : 'Nothing out of the ordinary.'}</p>${mobs(t)}<small>From the ${roads.map((g) => ROADS[g]).join(', ').replace(/, ([^,]*)$/, ' and $1')}</small><div class="prize">${pic('icon', t.prize.k)}<span><small>If you hold</small>${prizeText(t.prize)}</span></div></button>`;
@@ -95,7 +97,7 @@ export class Screens {
   over(w: World, news: string[]) {
     const s = w.sides[0], p = w.seats[0], team = [...allCards(w, 0)].sort((a, b) => b.r - a.r || byKind[b.k].rare - byKind[a.k].rare).filter((c, i, l) => l.findIndex((o) => o.k === c.k) === i).slice(0, 7), next = nextUp();
     this.show('over', `<div class="sheet panel ended ${w.won ? 'won' : 'lost'}"><h2>${w.won ? 'The hearth still burns' : 'The hearth went out'}</h2><p>${w.won ? `${wardenOf(p.warden).name} held Emberwick for ${NIGHTS} nights. In the morning there was bread.` : `Emberwick held for ${w.night - 1} night${w.night === 2 ? '' : 's'}. ${s.threat.boss ? `${FOES[s.threat.boss].name} was too much.` : 'Somebody saved an ember. There is always another try.'}`}</p>
-      <div class="team">${team.map((c) => `<span data-tip="card:${c.k}:${c.r}">${pic(byKind[c.k].sort === 'call' ? 'icon' : (byKind[c.k].sort as 'folk'), c.k)}${c.r > 1 ? `<em>${sign('star').repeat(c.r)}</em>` : ''}</span>`).join('')}</div>
+      <div class="team">${team.map((c) => `<span data-tip="card:${c.k}:${c.r}">${photo(c.k)}${c.r > 1 ? `<em>${sign('star').repeat(c.r)}</em>` : ''}</span>`).join('')}</div>
       <dl><dt>Nights held</dt><dd>${w.won ? NIGHTS : w.night - 1}</dd><dt>Monsters felled</dt><dd>${s.kills}</dd><dt>Bosses</dt><dd>${s.bosses}</dd><dt>Cards played</dt><dd>${p.played}</dd><dt>Coins earned</dt><dd>${p.earned}</dd></dl>
       <div class="renown"><b>+${renownOf(w)} renown</b>${news.length ? `<p>New: <b>${news.join('</b>, <b>')}</b>. You may meet them from now on.</p>` : next ? `<p>${next.name} joins in ${next.left} more.</p>` : ''}</div>
       <div class="row">${btn('new', 'Another run')}${btn('title', 'Title', 'alt')}${btn('copy', `Copy run code ${codeOf(w)}`, 'alt')}</div></div>`);

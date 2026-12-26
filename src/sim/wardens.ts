@@ -6,7 +6,7 @@ export const WARDENS: Warden[] = [
     deck: ['guard', 'guard', 'guard', 'archer', 'archer', 'palisade', 'palisade', 'spikes', 'firebomb', 'mend'] },
   { k: 'witch', name: 'Old Maren', title: 'The Hedge Witch', about: 'Herbs, wolves and other things from the wood.', gift: 'The first of your folk to fall each night gets up again at half health.', renown: 14,
     power: { name: 'Hearthlight', text: 'Heals all your folk by half and holds monsters near the hearth for 3 seconds.' },
-    deck: ['guard', 'guard', 'wolf', 'wolf', 'healer', 'archer', 'snare', 'roots', 'mend', 'firebomb'] },
+    deck: ['guard', 'guard', 'wolf', 'wolf', 'healer', 'archer', 'archer', 'roots', 'mend', 'firebomb'] },
   { k: 'outlaw', name: 'Red Kestrel', title: 'The Outlaw', about: 'Hired knives, dirty tricks and a full purse.', gift: 'Starts with 6 more coins, and traders charge a quarter less.', renown: 32,
     power: { name: 'Knives Out', text: 'All your folk hit twice as hard for 7 seconds.' },
     deck: ['bandit', 'bandit', 'guard', 'poacher', 'archer', 'scarecrow', 'spikes', 'trick', 'firebomb', 'barter'] },

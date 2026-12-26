@@ -20,7 +20,7 @@ document.body.classList.toggle('is-touch', coarse); sound.volume(settings.music,
 
 /** `demo` is the village behind the title, which a bot looks after. */
 let run: World | null = null, demo = fresh(), over: { t: number; news: string[]; shown: boolean } | null = null, hold = false, page = '', sub: Sub = '', peek = false, waitDawn = 0, slow = 0, code = '', badCode = false, sinceSave = 0, nextBot = 0;
-let tally: Tally = { kills: 0, coins: 0, hearth: 0, fell: [] }, dusk = { kills: 0, coins: 0, hearth: 0 };
+let tally: Tally = { kills: 0, coins: 0, hearth: 0, fell: [], best: [] }, dusk = { kills: 0, coins: 0, hearth: 0 };
 const game = { get w() { return run ?? demo; }, view, act: command, say: (t: string) => hud.toast(t), ui: (k: 'lift' | 'drop' | 'no' | 'click') => sound.ui(k) };
 const table = new Table(game, canvas), tips = new Tips(() => run);
 ui.append(hud.root, screens.root, tips.root);
@@ -29,7 +29,7 @@ ui.append(hud.root, screens.root, tips.root);
 function fresh(): World { const w = createWorld({ seed: Math.floor(Math.random() * SEEDS), hard: 0, pool: 18 }); for (let i = 0; i < 40000 && !(w.night === 3 && w.phase === 'day'); i++) { const o = botMove(w); if (o) act(w, 0, o); if (w.phase === 'night') step(w); if (w.phase === 'over') break; } w.events = []; return w; }
 
 function begin(o: { seed: number; warden: string; hard: number; pool: number }) { run = createWorld(o); enter(); hud.shout('Day 1', 'Put somebody by the fire'); }
-function enter() { over = null; hold = false; page = ''; sub = ''; peek = false; waitDawn = 0; slow = 0; tally = { kills: 0, coins: 0, hearth: 0, fell: [] }; table.drop(); hud.reset(); view.reset(); view.cam.home(view.wide); hud.root.hidden = false; screens.hide(); run!.events = []; note(); keepRun(run!); }
+function enter() { over = null; hold = false; page = ''; sub = ''; peek = false; waitDawn = 0; slow = 0; tally = { kills: 0, coins: 0, hearth: 0, fell: [], best: [] }; table.drop(); hud.reset(); view.reset(); view.cam.home(view.wide); hud.root.hidden = false; screens.hide(); run!.events = []; note(); keepRun(run!); }
 function leave() { if (run) keepRun(run); run = null; over = null; hud.root.hidden = true; page = ''; table.drop(); demo = fresh(); view.reset(); view.cam.home(view.wide); titleUp(); }
 const titleUp = () => screens.title({ run: savedRun(), code, bad: badCode });
 const note = () => { const s = run!.sides[0], p = run!.seats[0]; dusk = { kills: s.kills, coins: p.coins, hearth: s.hearth }; };
@@ -44,7 +44,7 @@ function command(o: Command): boolean {
 function tell(w: World) {
   view.events(w.events); if (w === run) {
     hud.events(w.events, w, view); sound.events(w.events);
-    for (const e of w.events) { if (e.k === 'dawn' || e.k === 'won' || e.k === 'lost') { const s = w.sides[0]; tally = { kills: s.kills - dusk.kills, coins: w.seats[0].coins - dusk.coins, hearth: Math.min(0, Math.round(s.hearth - dusk.hearth)), fell: s.fallen.map((p) => p.card.k) }; waitDawn = 1.5; } if (e.k === 'bossDown') slow = 0.9; }
+    for (const e of w.events) { if (e.k === 'dawn' || e.k === 'won' || e.k === 'lost') { const s = w.sides[0]; tally = { kills: s.kills - dusk.kills, coins: w.seats[0].coins - dusk.coins, hearth: Math.min(0, Math.round(s.hearth - dusk.hearth)), fell: s.fallen.map((p) => p.card.k), best: Object.entries(s.dealt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => [k, Math.round(n)]) }; waitDawn = 1.5; } if (e.k === 'bossDown') slow = 0.9; }
     if (w.phase === 'over' && !over) over = { t: w.won ? 2.6 : 2.2, news: bank(w), shown: false };
   }
   w.events = [];

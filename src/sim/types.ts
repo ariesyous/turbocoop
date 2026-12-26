@@ -26,7 +26,7 @@ export interface Body {
   /** What it is after: the id of a body or a work, HEARTH, or 0. */
   aim: number;
   walking: boolean; /** How long it has been pushing against something. */ stuck: number;
-  hurtT: number; stunT: number; slowT: number; burnT: number; burnD: number; hasteT: number; /** Takes double while this lasts. */ weakT: number;
+  hurtT: number; stunT: number; slowT: number; burnT: number; burnD: number; /** The card that set it alight. */ burnK: string; hasteT: number; /** Takes double while this lasts. */ weakT: number;
   /** Damage it can still shrug off. */
   ward: number;
   /** For whatever is special about it: a counter and a clock. */
@@ -85,6 +85,7 @@ export interface Side {
   /** Two guests fused into one, and for how much longer. */
   fused: { body: number; t: number; cards: number[] } | null; fusedTonight: boolean;
   lashCd: number; firstCall: boolean; stood: boolean;
+  /** Damage done tonight, by kind of card. */ dealt: Record<string, number>;
   kills: number; leaks: number; bosses: number;
 }
 
