@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import { botMove } from '../src/sim/bot';
+import { byKind, CARDS, canRank, LOCKED, openCards, textOf } from '../src/sim/cards';
+import { CHARMS } from '../src/sim/charms';
+import { monster } from '../src/sim/combat';
+import { allCards } from '../src/sim/dawn';
+import { BOSSES, FOES } from '../src/sim/foes';
+import { cover, GATES, HEXES, hexAt, hexOf, NEXT, steps, within } from '../src/sim/hex';
+import { LANDS } from '../src/sim/lands';
+import { act, can, why } from '../src/sim/orders';
+import { nextRandom, pick, roll } from '../src/sim/rng';
+import { threatsFor } from '../src/sim/threats';
+import { barred, type Command, type World } from '../src/sim/types';
+import { WARDENS } from '../src/sim/wardens';
+import { createWorld, dusk, fingerprint, step } from '../src/sim/world';
+import { playRun } from './play';
+
+/** The source of the simulation, to check what it uses. */
+const CODE = import.meta.glob(['../src/sim/*.ts', '../src/config/tuning.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const fresh = (o = {}) => createWorld({ seed: 7, pool: 18, ...o });
+/** Put a card straight into the hand, with embers to spare. */
+function give(w: World, k: string, r = 1) { const c = { id: w.nextId++, k, r }; w.seats[0].hand.push(c); w.seats[0].embers = 99; return c.id; }
+const clear = (w: World, from = 7) => HEXES.findIndex((_, h) => h >= from && !barred(w.sides[0].ground[h]) && !w.sides[0].placed.some((p) => p.hexes.includes(h)));
+function put(w: World, k: string, hex = clear(w), r = 1) { const card = give(w, k, r), o: Command = { c: 'play', card, hex, rot: 0 }; if (!act(w, 0, o)) throw new Error(`${k}: ${why(w, 0, o)}`); return card; }
+/** Send a few monsters in and play the night out. */
+function night(w: World, foes: string[], each: (w: World) => void = () => {}) {
+  w.sides[0].threat = { ...w.sides[0].threat, twist: '', boss: '', groups: foes.map((k, i) => ({ k, n: 1, gate: i % 6, t: 0, gap: 0, elite: false })) };
+  if (w.phase === 'day') dusk(w);
+  let n = 0; while (w.phase === 'night') { step(w); each(w); if (++n > 20 * 300) throw new Error('The night never ends'); }
+  return n / 20;
+}
+
+describe('the map', () => {
+  it('numbers hexes from the hearth outwards and finds them again', () => {
+    expect(HEXES).toHaveLength(127);
+    HEXES.forEach((h, i) => { expect(hexOf(h.q, h.r)).toBe(i); expect(hexAt(h.x + 0.4, h.z - 0.4)).toBe(i); for (const n of NEXT[i]) if (n >= 0) expect(steps(i, n)).toBe(1); });
+    expect(within(0, 2)).toHaveLength(19); expect(cover('line', 0, 1)).toHaveLength(3);
+  });
+  it('always leaves a way in from every road', () => { for (let seed = 1; seed < 150; seed++) { const s = createWorld({ seed }).sides[0]; for (const g of GATES) { expect(barred(s.ground[g])).toBe(false); expect(s.far[g]).toBeLessThan(12); } } });
+});
+
+describe('the same run twice', () => {
+  it('uses no maths that browsers may round differently', () => {
+    expect(Object.keys(CODE).length).toBeGreaterThan(18);
+    for (const [f, text] of Object.entries(CODE)) expect(text.match(/Math\.(?!sqrt|imul|round|floor|ceil|abs|min|max)\w+|[\w)\]] ?\*\*|\bDate\b|performance\./g), f).toBeNull();
+  });
+  it('comes out the same from the same seed, even when saved in the middle of a night', () => {
+    const run = (reload: boolean) => { let w = fresh({ seed: 99 }); const marks: number[] = [];
+      for (let i = 0; i < 9000 && w.phase !== 'over'; i++) { const o = botMove(w); if (o) act(w, 0, o); if (w.phase === 'night') step(w); if (reload && i % 237 === 0) w = JSON.parse(JSON.stringify(w)); if (i % 100 === 0) marks.push(fingerprint(w)); }
+      return marks; };
+    const a = run(false); expect(a.length).toBeGreaterThan(30); expect(run(true)).toEqual(a);
+  });
+  it('brings the same threats and offers however the fights go', () => {
+    const at = (night: number) => JSON.stringify(threatsFor(5, 1, night, 'mire')); expect(at(8)).toBe(at(8));
+    const a = fresh({ seed: 5 }), b = fresh({ seed: 5 }); put(a, 'knight'); night(a, ['wolf']); night(b, ['wolf', 'wolf']);
+    expect(a.seats[0].todo).toEqual(b.seats[0].todo); expect(a.sides[0].options).toEqual(b.sides[0].options);
+  });
+});
+
+describe('cards', () => {
+  it('are always in exactly one place, whatever anybody does', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const w = fresh({ seed, warden: WARDENS[seed % 3].k, hard: 0 }), dice = { rng: seed };
+      for (let i = 0; i < 6000 && w.phase !== 'over'; i++) {
+        const p = w.seats[0], s = w.sides[0], cards = [...p.hand, ...s.placed.map((q) => q.card)], any = cards.length ? pick(dice, cards).id : 0, before = new Set(allCards(w, 0).map((c) => c.id)), ranks = allCards(w, 0).reduce((n, c) => n + c.r, 0);
+        const o = pick<Command>(dice, [{ c: 'play', card: any, hex: roll(dice, 127), rot: roll(dice, 6) }, { c: 'play', card: any, hex: roll(dice, 40), rot: 0 }, { c: 'move', card: any, hex: roll(dice, 127) }, { c: 'take', card: any }, { c: 'power' }, { c: 'fuse' }, { c: 'pick', n: roll(dice, 5) - 1 }, { c: 'buy', n: roll(dice, 7) }, { c: 'drop', card: any }, { c: 'rank', card: any }, { c: 'leave' }, { c: 'threat', n: roll(dice, 3) }, ...(nextRandom(dice) < 0.1 ? [{ c: 'ready' } as const] : [])]);
+        const legal = can(w, 0, o), copy = legal ? '' : JSON.stringify(w); expect(act(w, 0, o)).toBe(legal); if (!legal) expect(JSON.stringify(w)).toBe(copy);
+        if (w.phase === 'night') { step(w); step(w); }
+        const ids = allCards(w, 0).map((c) => c.id); expect(new Set(ids).size).toBe(ids.length);
+        for (const id of before) if (!ids.includes(id)) expect(['play', 'drop']).toContain(o.c); // merged, used up or sold
+        if (legal && o.c === 'play' && ids.length < before.size) expect(allCards(w, 0).reduce((n, c) => n + c.r, 0)).toBeLessThanOrEqual(ranks);
+        for (const q of s.placed) { if (byKind[q.card.k].sort === 'folk' && w.phase === 'day') expect(s.bodies.filter((b) => b.card === q.card.id)).toHaveLength(1); expect(q.hexes.every((h) => h > 0)).toBe(true); }
+      }
+    }
+  });
+  it('say what they do, with no blanks left in', () => { for (const c of CARDS) for (const r of [1, 2, 3]) { expect(textOf(c.k, r)).not.toMatch(/[{}]/); expect(textOf(c.k, r).length).toBeGreaterThan(8); } expect(new Set(CARDS.map((c) => c.k)).size).toBe(CARDS.length); });
+  it('have locked ones that exist, and enough open from the start', () => { for (const k of LOCKED) expect(byKind[k], k).toBeTruthy(); expect(openCards(0).length).toBe(CARDS.length - LOCKED.length); expect(openCards(0).filter((c) => c.rare === 0).length).toBeGreaterThan(12); });
+  it('get stronger when played onto their match, up to rank 3', () => {
+    for (const c of CARDS.filter((q) => q.sort !== 'call' && canRank(q.k))) {
+      const w = fresh(), hex = clear(w, 20), id = put(w, c.k, hex), size = () => (c.sort === 'folk' ? w.sides[0].bodies.find((b) => b.card === id)!.max : w.sides[0].works.find((q) => q.card === id)!.max), was = size();
+      put(w, c.k, hex); expect(w.sides[0].placed).toHaveLength(1); expect(w.sides[0].placed[0].card.r).toBe(2); if (!c.work?.trap) expect(size()).toBeGreaterThan(was); put(w, c.k, hex); expect(can(w, 0, { c: 'play', card: give(w, c.k), hex, rot: 0 })).toBe(false);
+    }
+  });
+});
+
+describe('the night', () => {
+  it('ends for every monster, with or without a village to fight', () => { for (const k of Object.keys(FOES)) { const w = fresh({ seed: 3 }); const t = night(w, [k, k]); expect(t, k).toBeLessThan(200); } });
+  it('ends when the hearth is walled in', () => {
+    for (const k of Object.keys(FOES).filter((q) => !FOES[q].boss)) {
+      const w = fresh({ seed: 11 }); for (const h of within(0, 2).filter((q) => HEXES[q].ring === 2)) w.sides[0].placed.push({ card: { id: w.nextId++, k: 'stonewall', r: 3 }, seat: 0, hex: h, rot: 0, hexes: [h] });
+      expect(night(w, [k, k, k]), k).toBeLessThan(200);
+    }
+  });
+  it('is survivable by nobody: a hearth on its own falls sooner or later', () => { const { w } = playRun({ seed: 4, pool: 0 }, undefined, (q) => (q.phase === 'day' ? { c: 'ready' } : botMove(q))); expect(w.won).toBe(false); expect(w.night).toBeGreaterThan(2); });
+  it('lets every one of the folk do something about it', () => {
+    for (const c of CARDS.filter((q) => q.sort === 'folk')) {
+      const w = fresh({ seed: 21 }), seen = new Set<string>(); put(w, c.k, clear(w, 3)); put(w, 'guard', clear(w, 4)); const quiet = fresh({ seed: 21 }); put(quiet, 'guard', clear(quiet, 4));
+      const go = (q: World) => { let n = 0; night(q, ['bandit', 'bandit', 'bandit', 'dire', 'dire', 'hollow'], (x) => { for (const e of x.events) { if (x === w) seen.add(e.k); if (e.k === 'hit' || e.k === 'crit') n += e.n; } }); return n; };
+      const a = go(w), b = go(quiet); expect(a !== b || w.seats[0].coins > quiet.seats[0].coins, c.k).toBe(true);
+    }
+  });
+  it('lets every work do something about it', () => {
+    for (const c of CARDS.filter((q) => q.sort === 'work')) {
+      const run = (k: string) => { const w = fresh({ seed: 21 }); const path = [...Array(6).keys()].map((g) => { let h = GATES[g]; while (HEXES[h].ring > 3) h = w.sides[0].flow[h]; return h; }); put(w, 'guard', path[1]); if (k) for (const h of path) { if (k && [0, 1, 2, 3, 4, 5].some((rot) => { const o: Command = { c: 'play', card: give(w, k), hex: h, rot }; return can(w, 0, o) && act(w, 0, o); })) continue; }
+        const t = night(w, ['dire', 'dire', 'bandit', 'bandit', 'hollow', 'dire', 'bandit']); return `${t.toFixed(2)} ${w.sides[0].hearth} ${w.sides[0].kills}`; };
+      expect(run(c.k), c.k).not.toBe(run(''));
+    }
+  });
+  it('lets every call do something', () => {
+    for (const c of CARDS.filter((q) => q.sort === 'call')) for (const r of [1, 3]) {
+      const w = fresh({ seed: 8 }); put(w, 'guard', 1); put(w, 'archer', 2); w.sides[0].hearth = 20; w.sides[0].threat = { ...w.sides[0].threat, groups: [{ k: 'dire', n: 4, gate: 0, t: 0, gap: 0, elite: false }] };
+      if (c.call!.when !== 'day') { dusk(w); for (let i = 0; i < 20 * 5; i++) step(w); }
+      if (c.k === 'getup') { const b = w.sides[0].bodies.find((q) => q.k === 'archer')!; b.hp = 1; b.burnT = 1; b.burnD = 100; step(w); expect(w.sides[0].fallen).toHaveLength(1); }
+      w.sides[0].bodies.filter((b) => !b.foe).forEach((b) => { b.hp = b.max / 2; });
+      const foe = w.sides[0].bodies.find((b) => b.foe), id = give(w, c.k, r), hex = c.call!.aim === 'folk' ? 1 : foe ? hexAt(foe.x, foe.z) : 1, before = JSON.stringify([w.sides[0], w.seats[0].hand.length, w.seats[0].embers, w.seats[0].coins]);
+      expect(why(w, 0, { c: 'play', card: id, hex })).toBe(''); act(w, 0, { c: 'play', card: id, hex }); expect(JSON.stringify([w.sides[0], w.seats[0].hand.length + 1, w.seats[0].embers, w.seats[0].coins])).not.toBe(before); expect(w.events.some((e) => e.k === 'call')).toBe(true);
+      if (w.phase === 'night') for (let i = 0; i < 40; i++) step(w);
+    }
+  });
+  it('gives every warden a power that works', () => { for (const q of WARDENS) { const w = fresh({ warden: q.k }); put(w, 'guard', 1); dusk(w); for (let i = 0; i < 60; i++) step(w); const was = JSON.stringify(w.sides[0]); expect(act(w, 0, { c: 'power' })).toBe(true); expect(JSON.stringify(w.sides[0])).not.toBe(was); expect(act(w, 0, { c: 'power' })).toBe(false); } });
+  it('fuses two guests, once, and hands them back', () => {
+    const w = fresh(); put(w, 'quickstep', 1); put(w, 'tonnage', 2); dusk(w); step(w); expect(act(w, 0, { c: 'fuse' })).toBe(true); expect(w.sides[0].bodies.filter((b) => !b.foe).map((b) => b.k)).toEqual(['freight']);
+    for (let i = 0; i < 20 * 11 && w.phase === 'night'; i++) step(w); expect(w.sides[0].bodies.filter((b) => b.card).map((b) => b.k).sort()).toEqual(['quickstep', 'tonnage']); expect(can(w, 0, { c: 'fuse' })).toBe(false);
+  });
+});
+
+describe('charms, lands and bosses', () => {
+  it('has every charm change something', () => {
+    for (const c of CHARMS) {
+      const code = Object.entries(CODE).filter(([f]) => !/(charms|bot)\.ts$/.test(f)).map(([, text]) => text).join('\n'); expect(code.includes(`'${c.k}'`), c.k).toBe(true); expect(c.text.length).toBeGreaterThan(10);
+    }
+  });
+  it('has lands whose monsters exist', () => { for (const l of LANDS) for (const k of [...l.mobs, ...l.bosses]) expect(FOES[k], k).toBeTruthy(); expect(new Set(LANDS.flatMap((l) => l.bosses)).size).toBe(BOSSES.length); });
+  it('has bosses that do their own thing', () => { for (const k of BOSSES) { const w = fresh({ seed: 2 }); put(w, 'knight', 1, 3); put(w, 'archer', 2, 3); put(w, 'brute', 3, 3); const seen = new Set<string>(); night(w, [k], (q) => { for (const e of q.events) seen.add(e.k); }); expect(seen.has('boss'), k).toBe(true); expect(seen.has('howl') || seen.has('raise') || seen.has('stun'), k).toBe(true); } });
+  it('makes monsters tougher as nights and difficulty go up', () => { const a = fresh({ hard: 0 }), b = fresh({ hard: 3 }); b.night = 9; expect(monster(b, 'wolf', 0, 0).max).toBeGreaterThan(monster(a, 'wolf', 0, 0).max * 1.8); });
+});
+
+describe('whole runs', () => {
+  for (const q of WARDENS) it(`can be played to the end as ${q.name}`, () => { let far = 0; for (let seed = 1; seed <= 4; seed++) { const r = playRun({ seed: seed * 7919, warden: q.k, hard: 0, pool: 18 }); expect(r.w.phase).toBe('over'); expect(r.longest).toBeLessThan(200); far = Math.max(far, r.w.night); } expect(far).toBe(15); });
+});
