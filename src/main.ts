@@ -13,6 +13,7 @@ import { createWorld, step } from './sim/world';
 import { make, nameOf, photograph } from './ui/bits';
 import { Coach } from './ui/coach';
 import { Hud, Tips } from './ui/hud';
+import { watch } from './ui/fresh';
 import { about } from './ui/look';
 import { mySeat, mySide, myself, sitAt } from './ui/seat';
 import { Screens, type Sub, type Tally } from './ui/screens';
@@ -29,7 +30,9 @@ let party: Party | null = null, link: Link | null = null, joining = '', phase = 
 let tally: Tally = { kills: 0, coins: 0, hearth: 0, fell: [], best: [] }, dusk = { kills: 0, coins: 0, hearth: 0 };
 const game = { get w() { return run ?? demo; }, view, act: command, say: (t: string) => hud.toast(t), ui: (k: 'lift' | 'drop' | 'no' | 'click') => sound.ui(k) };
 const table = new Table(game, canvas), tips = new Tips(() => run);
-ui.append(hud.root, screens.root, tips.root);
+/** Says that there is a newer version, and leaves it to the player when to get it. */
+const news = make('<div class="newer panel" hidden><span><b>A newer version is ready.</b> <small>Your run is kept.</small></span><button class="btn small" data-do="reload">Refresh</button><button class="btn small alt" data-do="later">Later</button></div>'); let isNews = false;
+ui.append(hud.root, screens.root, news, tips.root);
 
 /** A village a few nights in, so there is something to look at. */
 function fresh(): World { const w = createWorld({ seed: Math.floor(Math.random() * SEEDS), hard: 0, pool: 18 }); for (let i = 0; i < 40000 && !(w.night === 3 && w.phase === 'day'); i++) { const o = botMove(w); if (o) act(w, 0, o); if (w.phase === 'night') step(w); if (w.phase === 'over') break; } w.events = []; return w; }
@@ -109,6 +112,7 @@ function press(what: string) {
     case 'ready': ready(); break; case 'power': command({ c: 'power' }); break; case 'fuse': command({ c: 'fuse' }); break;
     case 'take': command({ c: 'take', card: n }); table.picked = 0; break;
     case 'pick': case 'buy': case 'threat': command({ c: k, n }); break; case 'rank': case 'drop': if (command({ c: k, card: n })) sub = ''; break; case 'leave': command({ c: 'leave' }); break;
+    case 'reload': if (run) keepRun(run); location.reload(); break; case 'later': isNews = false; break;
     case 'copy': void navigator.clipboard?.writeText((document.querySelector('[data-do=copy]')?.textContent ?? '').slice(-11)).then(() => hud.toast('Copied.'), () => {}); break;
   }
 }
@@ -151,6 +155,8 @@ function advance(dt: number) {
     while (acc >= TICK && w.phase === 'night' && n++ < 8) { acc -= TICK; step(w); tell(w); if (!run) { const o = botMove(w); if (o) { act(w, 0, o); tell(w); } } } if (n > 8) acc = 0; glide = w.phase === 'night' ? Math.min(1, acc / TICK) : 1;
     if (run && (sinceSave += dt) > 5) { sinceSave = 0; keepRun(run); }
   } else if (w.phase === 'night') glide = Math.min(1, acc / TICK);
+  // Friends need the same version, so with one it waits until they are done.
+  news.hidden = !isNews || !!party || !!page || (!!run && !!screens.up); news.classList.toggle('play', !!run);
   if (!run) { if (w.phase !== 'night' && (nextBot -= dt) < 0) { nextBot = 0.55; const o = botMove(w); if (o) { act(w, 0, o); tell(w); } if (w.phase === 'over') { demo = fresh(); view.reset(); } } view.cam.turn(dt * 0.035); }
   look(dt);
   if (run) {
@@ -168,4 +174,4 @@ addEventListener('pagehide', () => { if (run) keepRun(run); party?.bye(); });
 Object.assign(window, { en: { get run() { return run; }, get link() { return link; }, get party() { return party; }, view, act: command, save, step: advance, nameOf, begin, /** Let the bot make one choice for you, with a friend or without. */ bot() { const o = run && botMove(run, mySeat()); return !!o && command(o); }, play(night: number, phase = 'day') { while (run && run.phase !== 'over' && !(run.night === night && run.phase === phase)) { const o = botMove(run); if (o) act(run, 0, o); if (run.phase === 'night') step(run); } if (run) { run.events = []; note(); waitDawn = 0; } return run?.night; } } });
 
 const wait = make('<div class="loading disp">Lighting the hearth</div>'); ui.append(wait);
-requestAnimationFrame(() => requestAnimationFrame(async () => { await photograph(view); wait.remove(); invited(); titleUp(); last = performance.now(); requestAnimationFrame(frame); }));
+requestAnimationFrame(() => requestAnimationFrame(async () => { await photograph(view); wait.remove(); invited(); titleUp(); last = performance.now(); requestAnimationFrame(frame); watch(() => { isNews = true; }); }));

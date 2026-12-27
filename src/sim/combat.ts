@@ -28,10 +28,17 @@ export function might(c: Ctx, b: Body, to?: Body): number {
   return n;
 }
 
+/** Whoever is hit remembers who did it. With archers on both sides they stay with one of them, or they would turn to and fro and reach neither. */
+function mind(c: Ctx, b: Body, by: Body) {
+  const was = b.mindT > 0 && b.foeId !== by.id ? c.foes.find((q) => q.id === b.foeId && q.hp > 0) : undefined;
+  if (!was || away(by, b) < away(was, b) - 0.5) b.foeId = by.id;
+  b.mindT = T.minds;
+}
+
 /** `src` is the card that did it, when that is not whoever struck. */
 export function hurt(c: Ctx, b: Body, n: number, by: Body | null, quiet = false, src = by && !by.foe ? by.k : '') {
   if (b.hp <= 0 || n <= 0) return;
-  const s = c.s; if (by?.foe && !b.foe) { b.foeId = by.id; b.mindT = T.minds; }
+  const s = c.s; if (by?.foe && !b.foe) mind(c, b, by);
   if (b.weakT > 0) n *= 2;
   if (!b.foe) { const g = s.bonds.guard, own = tagged(b, 'guard'); n *= g === 2 ? (own ? 0.6 : 0.75) : g === 1 && own ? 0.8 : 1; }
   if (b.foe && FOES[b.k].shield && b.n > 0 && !quiet) { b.n--; emit(c.w, c.side, 'block', b.x, b.z); return; }

@@ -11,6 +11,7 @@ import { bossNight, roadsOf, TWISTS } from '../sim/threats';
 import { ROADS } from '../sim/hex';
 import { type Card, NIGHTS, type Seat, type Threat, type Todo, type World } from '../sim/types';
 import { WARDENS, wardenOf } from '../sim/wardens';
+import { version } from './fresh';
 import { cardFace, esc, make, nameOf, pic, prizeText, put, sign, wardenPic } from './bits';
 import { compass, mobs } from './hud';
 import { friendName, myFriend, mySeat, mySide, myself } from './seat';
@@ -40,7 +41,7 @@ export class Screens {
       ${this.wardens()}
       ${this.hards(save.hard)}<p class="hardwhat">${HARD[save.hard].text}${best ? ` Best so far: ${best > NIGHTS ? '<b>held to the end</b>' : `night ${best}`}.` : ''}</p>
       <div class="row">${btn('new', o.run ? 'New run' : 'Begin')}${btn('lobby', 'With a friend', 'alt')}${btn('how', 'How to play', 'alt')}${btn('options', 'Settings', 'alt')}</div>
-      <div class="codes"><input maxlength="14" placeholder="Run code" aria-label="Run code" spellcheck="false" autocomplete="off" value="${esc(o.code)}" />${btn('code', 'Play it', 'alt small')}${o.bad ? '<small class="bad">That code does not work. Check the letters.</small>' : `<small>${save.renown ? `Renown ${save.renown}. ` : ''}${next ? `${next.name} joins in ${next.left} more.` : 'Everything is unlocked.'}</small>`}</div></div>`, 'title');
+      <div class="codes"><input maxlength="14" placeholder="Run code" aria-label="Run code" spellcheck="false" autocomplete="off" value="${esc(o.code)}" />${btn('code', 'Play it', 'alt small')}${o.bad ? '<small class="bad">That code does not work. Check the letters.</small>' : `<small>${save.renown ? `Renown ${save.renown}. ` : ''}${next ? `${next.name} joins in ${next.left} more.` : 'Everything is unlocked.'}</small>`}</div></div><small class="version">Version ${version}</small>`, 'title');
   }
 
   private wardens() { const w = wardenOf(save.warden); return `<div class="wardens">${WARDENS.map((q) => { const open = wardenOpen(q.k); return `<button class="ward${save.warden === q.k ? ' sel' : ''}" data-do="warden:${q.k}"${open ? '' : ' disabled'}>${wardenPic(q.k)}<b>${open ? q.name : 'Not met yet'}</b><small>${open ? q.title : `${q.renown} renown`}</small></button>`; }).join('')}</div>
@@ -65,7 +66,7 @@ export class Screens {
   ask(text: string, yes: string, act: string) { this.show('ask', `<div class="sheet panel narrow"><h2>${text}</h2><div class="row">${btn(act, yes)}${btn('back', 'Never mind', 'alt')}</div></div>`); }
 
   /** `code` is the one a friend can come back with. */
-  menu(w: World, code: string) { this.show('menu', `<div class="sheet panel narrow"><h2>${code ? 'Menu' : 'Paused'}</h2>${this.sliders()}<div class="row tall">${btn('back', 'Carry on')}${btn('how', 'How to play', 'alt')}${btn('title', 'Save and leave', 'alt')}${btn('giveup', 'Give up this run', 'alt')}</div><p class="fine">${code ? `If either of you leaves, a bot plays for them until they are back. The code is <b class="code">${code}</b>` : `Run code <b class="code">${codeOf(w)}</b>`}</p></div>`); }
+  menu(w: World, code: string) { this.show('menu', `<div class="sheet panel narrow"><h2>${code ? 'Menu' : 'Paused'}</h2>${this.sliders()}<div class="row tall">${btn('back', 'Carry on')}${btn('how', 'How to play', 'alt')}${btn('title', 'Save and leave', 'alt')}${btn('giveup', 'Give up this run', 'alt')}</div><p class="fine">${code ? `If either of you leaves, a bot plays for them until they are back. The code is <b class="code">${code}</b>` : `Run code <b class="code">${codeOf(w)}</b>`}<br><small>Version ${version}</small></p></div>`); }
   options() { this.show('options', `<div class="sheet panel narrow"><h2>Settings</h2>${this.sliders()}<div class="row">${btn('back', 'Done')}${btn('tips', 'Show the tips again', 'alt')}</div></div>`); }
   private sliders() { return `<div class="sliders"><label>Music<input type="range" min="0" max="1" step="0.05" value="${settings.music}" data-set="music" /></label><label>Sounds<input type="range" min="0" max="1" step="0.05" value="${settings.sfx}" data-set="sfx" /></label><label class="tick"><input type="checkbox" data-set="shake"${settings.shake ? ' checked' : ''} />Shake the screen on big hits</label></div>`; }
 

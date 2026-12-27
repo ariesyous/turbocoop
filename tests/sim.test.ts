@@ -191,6 +191,16 @@ describe('being shot at', () => {
     const { w, s, f } = scene(['guard']); let far = false; for (let i = 0; i < 1500 && w.phase === 'night'; i++) { step(w); far ||= out(w).includes('guard'); }
     expect(far).toBe(true); expect(f.hp).toBeLessThanOrEqual(0); expect(s.leaks).toBe(0); expect(w.phase).toBe('dawn');
   });
+  it('makes a fighter finish one archer before the next, with some on both sides', () => {
+    for (const k of ['guard', 'redcloak', 'knight', 'woodcutter']) {
+      const { w, s } = scene([k]), me = s.bodies.find((b) => !b.foe)!; me.hp = me.max = 5000;
+      // Just out of reach of the post, two on either side, and shooting in turn.
+      const foes = [0, 1, 2, 3].map((i) => { const b = monster(w, 'bowman', me.x + 1 + (i > 1 ? 1 : 0), me.z + (i % 2 ? -6.3 : 6.3)); b.cd = i * 0.45; return b; }); s.bodies = [me, ...foes];
+      let aim = 0, turns = 0;
+      for (let i = 0; i < 20 * 30 && !s.kills && w.phase === 'night'; i++) { step(w); if (me.aim && me.aim !== aim) { if (foes.some((b) => b.id === aim && b.hp > 0)) turns++; aim = me.aim; } }
+      expect(turns, k).toBeLessThan(2); expect(s.kills, k).toBe(1);
+    }
+  });
   it('brings the neighbours, on foot or with a bow', () => {
     const { w, s } = scene(['guard', 'woodcutter'], 'spitter'), bow = { card: { id: 950, k: 'archer', r: 1 }, seat: 0, hex: 4, rot: 0, hexes: [4] }; s.placed.push(bow); stand(w, s, bow); const helped = new Set<string>(); for (let i = 0; i < 1500 && w.phase === 'night'; i++) { step(w); for (const k of out(w)) helped.add(k); } expect(helped.size).toBe(3);
   });

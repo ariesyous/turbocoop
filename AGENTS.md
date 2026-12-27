@@ -78,6 +78,10 @@ A seat has a deck, a hand, embers and room for so many folk. A side has a hearth
 
 The simulation reports what happened with `emit`. `step` empties `w.events` when it starts and `act` adds to it, so read the list after every `act` and every `step`. `tell` in `main.ts` passes it on to the view, the HUD and the sound.
 
+### People play an older version than you think
+
+A page left open keeps running what it loaded, sometimes for hours and across several releases. `ui/fresh.ts` looks every few minutes whether the page names another script by now, and offers a refresh. When somebody reports something that was already fixed, compare the version in small print on the title screen and in the menu with the commit on `main` first.
+
 ## Adding things
 
 - **A card:** a line in `cards.ts`. `{n}` in the text is filled from `n`, one figure per rank. Folk and works need a model of the same name in `render/models.ts` or `things.ts`, and calls a small one in `render/icons.ts`. Card art is a photograph of the model, taken when the page loads. If it is hard to make out, give it a line in `POSES` in `render/view.ts`. Calls also need a case in `calls.ts`, and the bot in `bot.ts` should know when to play it.

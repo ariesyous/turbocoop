@@ -127,3 +127,6 @@ button.card { cursor: pointer; } button.card[data-do]:hover { transform: transla
 
 /* Short windows, such as a phone on its side */
 @media (max-height: 520px) { .title .in { gap: .5rem; margin-left: 2.5rem; width: 33rem; } .logo { font-size: 3.4rem; } .logo span { display: inline; } .logo span + span { margin-left: .5rem; } .lead { display: none; } .ward { display: flex; align-items: center; gap: .3rem; padding: .2rem; text-align: left; } .ward .pic { width: 3.2rem; margin: 0; flex: none; } .ward b { font-size: .95rem; } .about { min-height: 0; } .title .btn:not(.alt) { font-size: 1.3rem; } .coach { bottom: 7.4rem; width: 14rem; font-size: .88rem; } .sheet { padding: .8rem 1.1rem 1rem; } .grid { max-height: 17rem; } .dawn { gap: .6rem; justify-content: flex-start; } .dawn h2 { font-size: 1.8rem; } .card.big { width: 9.6rem; height: 13.9rem; font-size: 1.12rem; } .shop { align-items: flex-start; } }
+
+.newer { position: absolute; top: 1.4rem; right: 1.4rem; display: flex; align-items: center; gap: .7rem; padding: .5rem .8rem; pointer-events: auto; } .newer[hidden] { display: none; } .newer small { display: block; opacity: .75; } .newer.play { top: 5.4rem; right: auto; left: 50%; transform: translateX(-50%); }
+.version { position: absolute; right: 1.2rem; bottom: .8rem; opacity: .6; }
