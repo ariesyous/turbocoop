@@ -24,8 +24,9 @@ const charms = (s: { rng: number }, side: Side, n: number, not: string[] = []) =
 export function todoFor(w: World, seat: number): Todo[] {
   const p = w.seats[seat], side = w.sides[p.side], key = w.night * 8 + seat, out: Todo[] = [], prize = side.threat.prize, more = side.charms.includes('oldmap') ? 4 : 3;
   // A trader never sells what is on offer as a prize the same morning, or somebody could end up with two.
-  const list = prize.k === 'charm' ? charms(stream(w.seed, CHARM, key), side, 3) : [];
-  if (prize.k === 'charm') { if (list.length) out.push({ k: 'charm', charms: list }); }
+  // A charm helps everybody around the hearth, so players take turns to choose one.
+  const group = w.seats.filter((q) => q.side === p.side), mine = group[side.gifts % group.length] === p, list = prize.k === 'charm' && mine ? charms(stream(w.seed, CHARM, key), side, 3) : [];
+  if (list.length) out.push({ k: 'charm', charms: list });
   if (prize.k === 'card') out.push({ k: 'card', cards: cards(w, stream(w.seed, OFFER, key + 4), more, true), rare: true });
   if (prize.k === 'forge' && allCards(w, seat).some((c) => c.r < 3 && canRank(c.k))) out.push({ k: 'forge' });
   out.push({ k: 'card', cards: cards(w, stream(w.seed, OFFER, key), more, false), rare: false });

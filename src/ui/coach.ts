@@ -5,7 +5,7 @@ import { limitOf, folkOut } from '../sim/world';
 import type { World } from '../sim/types';
 
 interface Tip { k: string; text: string; /** When to say it, and when it has been taken in. */ when: (w: World) => boolean; done: (w: World) => boolean }
-const folk = (w: World) => folkOut(w.sides[0]), day = (w: World) => w.phase === 'day', has = (w: World, f: (k: string) => boolean) => w.seats[0].hand.some((c) => f(c.k)), sort = (k: string) => byKind[k].sort, embers = (w: World) => w.seats[0].embers;
+const folk = (w: World) => folkOut(w, 0), day = (w: World) => w.phase === 'day', has = (w: World, f: (k: string) => boolean) => w.seats[0].hand.some((c) => f(c.k)), sort = (k: string) => byKind[k].sort, embers = (w: World) => w.seats[0].embers;
 const TIPS: Tip[] = [
   { k: 'first', text: 'Tonight monsters come down the <b>orange arrows</b>, and they want to put your fire out. <b>Drag a guard onto the arrows</b>, close to the hearth.', when: (w) => day(w) && w.night === 1 && folk(w) === 0, done: (w) => folk(w) > 0 || !day(w) },
   { k: 'second', text: 'Every card costs <b>embers</b>, and you get new ones each day. <b>Put somebody else beside them.</b> Folk fight on their own, and they stay on the map until they fall.', when: (w) => day(w) && w.night === 1 && folk(w) === 1 && embers(w) > 0, done: (w) => folk(w) > 1 || embers(w) === 0 || !day(w) },
@@ -15,7 +15,7 @@ const TIPS: Tip[] = [
   { k: 'wall', text: '<b>Walls bend the road.</b> While you hold one, the arrows show where the monsters would go instead. Turn it with <b>R</b> or the mouse wheel.', when: (w) => day(w) && w.night > 1 && has(w, (k) => k === 'palisade' || k === 'stonewall'), done: (w) => !day(w) || !has(w, (k) => k === 'palisade' || k === 'stonewall') },
   { k: 'hold', text: 'One of your folk can only keep <b>so many monsters busy</b>. A guard holds three. The rest walk on, and wolves slip past everybody, so <b>keep somebody by the fire</b>.', when: (w) => day(w) && w.night === 3, done: (w) => !day(w) },
   { k: 'move', text: 'New road tonight. Folk already on the map can be <b>dragged somewhere else for free</b>, as often as you like.', when: (w) => day(w) && w.night > 1 && folk(w) > 1, done: (w) => !day(w) },
-  { k: 'limit', text: 'The village is full. Play a card on its match, or click somebody and <b>take them back</b> to make room. There is more room every third night.', when: (w) => day(w) && folk(w) >= limitOf(w, w.sides[0]) && has(w, (k) => sort(k) === 'folk'), done: (w) => !day(w) || folk(w) < limitOf(w, w.sides[0]) },
+  { k: 'limit', text: 'The village is full. Play a card on its match, or click somebody and <b>take them back</b> to make room. There is more room every third night.', when: (w) => day(w) && folk(w) >= limitOf(w, 0) && has(w, (k) => sort(k) === 'folk'), done: (w) => !day(w) || folk(w) < limitOf(w, 0) },
   { k: 'boss', text: '<b>A boss comes tonight.</b> If it reaches the hearth it stays there and keeps biting, so stop it on the way. Save some embers.', when: (w) => day(w) && !!w.sides[0].threat.boss, done: (w) => !day(w) },
 ];
 

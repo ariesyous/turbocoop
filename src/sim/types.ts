@@ -29,6 +29,8 @@ export interface Body {
   hurtT: number; stunT: number; slowT: number; burnT: number; burnD: number; /** The card that set it alight. */ burnK: string; hasteT: number; /** Takes double while this lasts. */ weakT: number;
   /** Damage it can still shrug off. */
   ward: number;
+  /** Who hurt it last, and for how much longer it minds. */
+  foeId: number; mindT: number;
   /** For whatever is special about it: a counter and a clock. */
   n: number; t: number;
   elite: boolean; boss: boolean;
@@ -84,7 +86,7 @@ export interface Side {
   powerT: number; power: string;
   /** Two guests fused into one, and for how much longer. */
   fused: { body: number; t: number; cards: number[] } | null; fusedTonight: boolean;
-  lashCd: number; firstCall: boolean; stood: boolean;
+  lashCd: number; /** How many charms have been won, so players on the same side can take turns with them. */ gifts: number;
   /** Damage done tonight, by kind of card. */ dealt: Record<string, number>;
   kills: number; leaks: number; bosses: number;
 }
@@ -95,11 +97,14 @@ export interface Seat {
   draw: Card[]; hand: Card[]; discard: Card[];
   embers: number; trickle: number; coins: number;
   ready: boolean; usedPower: boolean; todo: Todo[];
+  /** Which threat they would like next, or -1. */ vote: number;
+  /** Tonight: whether they have yet to play a call, and whether the witch has already stood somebody back up. */
+  firstCall: boolean; stood: boolean;
   played: number; earned: number;
 }
 
 export interface World {
-  v: 1; seed: number; mode: 'solo'; /** 0 to 3, gentle to brutal. */ hard: number;
+  v: 1; seed: number; /** Alone, or two players around one hearth. */ mode: 'solo' | 'coop'; /** 0 to 3, gentle to brutal. */ hard: number;
   /** How many of the locked cards and charms had been unlocked when it began. */
   pool: number;
   tick: number; night: number; phase: 'day' | 'night' | 'dawn' | 'over'; won: boolean;

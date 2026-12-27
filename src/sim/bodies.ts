@@ -50,7 +50,7 @@ function pace(c: Ctx, b: Body): number {
 
 /** What goes on by itself: poison, cold, and getting over a knock. Returns false if they can do nothing this step. */
 function wear(c: Ctx, b: Body): boolean {
-  b.hurtT = Math.max(0, b.hurtT - TICK); b.slowT = Math.max(0, b.slowT - TICK); b.hasteT = Math.max(0, b.hasteT - TICK); b.weakT = Math.max(0, b.weakT - TICK);
+  b.hurtT = Math.max(0, b.hurtT - TICK); b.slowT = Math.max(0, b.slowT - TICK); b.hasteT = Math.max(0, b.hasteT - TICK); b.weakT = Math.max(0, b.weakT - TICK); b.mindT = Math.max(0, b.mindT - TICK);
   if (b.burnT > 0) { b.burnT -= TICK; hurt(c, b, b.burnD * TICK, null, true, b.burnK); if (b.burnT <= 0) b.burnD = 0; }
   if (b.hp <= 0) return false;
   if (b.stunT > 0) { b.stunT -= TICK; return false; }
@@ -60,6 +60,14 @@ function wear(c: Ctx, b: Body): boolean {
 export function reachOf(c: Ctx, b: Body): number {
   const f = folkOf(b.k); if (!f.range) return 0;
   return D * (f.range + 0.3 + (has(c.s, 'quiver') ? 1 : 0) + (b.home > 0 && c.s.ground[b.home] === GROUND.high ? 1 : 0) - (c.s.threat.twist === 'fog' && f.range > 2 ? 1 : 0));
+}
+
+/** With nobody at hand: whoever hurt them last, or an archer who is shooting at somebody nearby. Nobody just stands and watches. */
+function grudge(c: Ctx, b: Body): Body | null {
+  const minds = (o: Body) => (o.mindT > 0 ? c.foes.find((q) => q.id === o.foeId && q.hp > 0) : undefined), own = minds(b); if (own) return own;
+  c.calls ??= c.folk.flatMap((to) => { const by = to.hp > 0 ? minds(to) : undefined; return by && FOES[by.k].range ? [{ by, to }] : []; });
+  let best: Body | null = null; for (const q of c.calls) if (q.by.hp > 0 && away(q.to, HEXES[b.home]) <= T.helps * D && (!best || away(q.by, b) < away(best, b))) best = q.by;
+  return best;
 }
 
 export function folkStep(c: Ctx, b: Body) {
@@ -78,8 +86,11 @@ export function folkStep(c: Ctx, b: Body) {
   // Some fight from where they stand.
   const r = reachOf(c, b);
   if (f.range && f.act !== 'dash' && f.act !== 'leap') {
-    b.walking = false; if (away(b, home) > 0.3) go(c, b, home.x, home.z, speed);
-    const aim = choose(c, b, r, f.likes); b.aim = aim?.id ?? 0; if (!aim) return;
+    const aim = choose(c, b, r, f.likes), far = aim ? null : grudge(c, b); b.walking = false; b.aim = (aim ?? far)?.id ?? 0;
+    // Step forward until the shot is on, stay for as long as it takes, then go home.
+    if (far) { go(c, b, far.x, far.z, speed); return; }
+    if (away(b, home) > 0.3 && !(aim && away(aim, home) > r + wide(aim))) go(c, b, home.x, home.z, speed);
+    if (!aim) return;
     face(b, aim); if (b.cd > 0) return;
     b.cd = f.every; const d = hit * might(c, b, aim);
     if (f.act === 'beam') { const l = away(aim, b) || 1, ex = b.x + ((aim.x - b.x) / l) * r, ez = b.z + ((aim.z - b.z) / l) * r; for (const o of along(c.foes, b.x, b.z, ex, ez, 0.4)) hurt(c, o, hit * might(c, b, o), b); emit(c.w, c.side, 'beam', b.x, b.z, 0, `${ex.toFixed(2)},${ez.toFixed(2)}`); return; }
@@ -100,7 +111,7 @@ export function folkStep(c: Ctx, b: Body) {
       if (best) { emit(c.w, c.side, 'leap', b.x, b.z, 0, `${best.x.toFixed(2)},${best.z.toFixed(2)}`); b.x = best.x - 0.4; b.z = best.z; b.cd = f.every; slam(c, b, f); return; }
     }
   }
-  const aim = choose(c, b, leash, undefined, home); b.aim = aim?.id ?? 0;
+  const aim = choose(c, b, leash, undefined, home) ?? grudge(c, b); b.aim = aim?.id ?? 0;
   if (!aim) { b.wind = 0; b.n = 0; b.walking = false; go(c, b, home.x, home.z, speed); return; }
   const gap = away(aim, b), touch = 0.75 + wide(b) + wide(aim);
   if (f.act === 'dash' && b.cd <= 0 && gap > touch * 0.6) {

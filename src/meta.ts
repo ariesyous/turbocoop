@@ -10,7 +10,7 @@ export const HARD = [
   { name: 'Hard', text: 'More of them, and tougher.' }, { name: 'Brutal', text: 'You will lose. Then one day you will not.' },
 ];
 interface Save { renown: number; runs: number; wins: number; /** What the title screen is set to. */ warden: string; hard: number; /** The furthest night reached, for each warden and difficulty. 16 is a win. */ best: Record<string, number>; /** Tips already given. */ seen: string[] }
-const KEY = 'en.save', RUN = 'en.run', PREFS = 'en.settings';
+const KEY = 'en.save', RUN = 'en.run', PAIR = 'en.coop', PREFS = 'en.settings';
 const read = (key: string): unknown => { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } };
 const write = (key: string, v: unknown) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* a full or blocked store only costs the save */ } };
 
@@ -42,14 +42,21 @@ export function bank(w: World): string[] {
 }
 
 /** The run in progress is written down as it goes, so closing the page loses nothing. */
-export function keepRun(w: World) { if (w.phase !== 'over') write(RUN, { ...w, events: [] }); }
-export function dropRun() { try { localStorage.removeItem(RUN); } catch { /* nothing to lose */ } }
-/** A saved run, if there is one and this version of the game still knows everything in it. */
-export function savedRun(): World | null {
-  const w = read(RUN) as World | null;
+const slot = (mode: World['mode']) => (mode === 'coop' ? PAIR : RUN);
+export function keepRun(w: World) { if (w.phase !== 'over') write(slot(w.mode), { ...w, events: [] }); }
+export function dropRun(mode: World['mode'] = 'solo') { try { localStorage.removeItem(slot(mode)); } catch { /* nothing to lose */ } }
+/** Fill in whatever a run saved by an older version of the game does not have yet. */
+function grown(w: World): World {
+  for (const s of w.sides) { s.gifts ??= 0; for (const b of s.bodies) { b.foeId ??= 0; b.mindT ??= 0; } }
+  for (const p of w.seats) { const was = w.sides[p.side] as { firstCall?: boolean; stood?: boolean }; p.vote ??= -1; p.firstCall ??= was.firstCall ?? true; p.stood ??= was.stood ?? false; }
+  return w;
+}
+/** A saved run, if there is one and this version of the game still knows everything in it. A run with a friend is kept apart, so neither replaces the other. */
+export function savedRun(mode: World['mode'] = 'solo'): World | null {
+  const w = read(slot(mode)) as World | null;
   try {
-    if (!w || w.v !== 1 || w.phase === 'over') return null;
+    if (!w || w.v !== 1 || w.mode !== mode || w.phase === 'over') return null;
     const cards = w.seats.flatMap((p) => [...p.draw, ...p.hand, ...p.discard]), out = w.sides.flatMap((s) => s.placed.map((p) => p.card));
-    return [...cards, ...out].every((c) => byKind[c.k]) && w.sides.every((s) => s.charms.every((k) => charmOf(k)) && s.bodies.every((b) => !b.foe || FOES[b.k])) ? w : null;
+    return [...cards, ...out].every((c) => byKind[c.k]) && w.sides.every((s) => s.charms.every((k) => charmOf(k)) && s.bodies.every((b) => !b.foe || FOES[b.k])) ? grown(w) : null;
   } catch { return null; }
 }

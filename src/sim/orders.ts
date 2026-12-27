@@ -10,15 +10,15 @@ import { allCards, dropPrice, gainCharm, rankPrice } from './dawn';
 import { fuse, pairOf, stand } from './guests';
 import { cover, D, HEXES } from './hex';
 import { barred, type Card, type Command, type Placed, type World } from './types';
-import { ctxOf, dusk, folkOut, limitOf, nextDay, settle } from './world';
+import { ctxOf, dusk, folkOut, limitOf, mates, nextDay, settle } from './world';
 
 const whole = (v: unknown, lo: number, hi: number): v is number => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
 const onMap = (h: unknown): h is number => whole(h, 0, HEXES.length - 1);
-export const costOf = (w: World, seat: number, k: string) => { const p = w.seats[seat], s = w.sides[p.side]; return w.phase === 'night' && s.firstCall && has(s, 'tinderbox') && byKind[k].sort === 'call' ? 0 : byKind[k].cost; };
+export const costOf = (w: World, seat: number, k: string) => { const p = w.seats[seat], s = w.sides[p.side]; return w.phase === 'night' && p.firstCall && has(s, 'tinderbox') && byKind[k].sort === 'call' ? 0 : byKind[k].cost; };
 
-/** The card of the same kind already standing on a hex, if this one could make it stronger. */
+/** The card of the same kind already standing on a hex, if this one could make it stronger. It may be a friend's: a good card is worth giving away. */
 export function matching(w: World, seat: number, card: Card, hex: number): Placed | undefined {
-  return w.sides[w.seats[seat].side].placed.find((p) => p.seat === seat && p.card.k === card.k && p.card.r < 3 && p.hexes.includes(hex) && canRank(card.k));
+  return w.sides[w.seats[seat].side].placed.find((p) => p.card.k === card.k && p.card.r < 3 && p.hexes.includes(hex) && canRank(card.k));
 }
 const empty = (w: World, side: number, h: number) => h > 0 && !barred(w.sides[side].ground[h]) && !w.sides[side].placed.some((p) => p.hexes.includes(h));
 
@@ -44,7 +44,7 @@ export function why(w: World, seat: number, o: Command): string {
       }
       if (!onMap(o.hex)) return 'Pick a place on the map.';
       if (matching(w, seat, card, o.hex)) return '';
-      if (def.sort === 'folk') return !empty(w, p.side, o.hex) ? 'Something is in the way.' : folkOut(s) >= limitOf(w, s) ? 'No room for more folk. Play it on its match, or take someone off.' : '';
+      if (def.sort === 'folk') return !empty(w, p.side, o.hex) ? 'Something is in the way.' : folkOut(w, seat) >= limitOf(w, seat) ? 'No room for more folk. Play it on its match, or take someone off.' : '';
       return !whole(o.rot ?? 0, 0, 5) || !cover(def.work!.shape, o.hex, o.rot ?? 0).every((h) => empty(w, p.side, h)) ? 'It does not fit there.' : '';
     }
     case 'move': { const q = s.placed.find((c) => c.card.id === o.card && c.seat === seat); if (!day) return 'Only by day.'; if (!q || byKind[q.card.k].sort !== 'folk') return 'Only folk can move.'; if (!onMap(o.hex) || o.hex === q.hex) return 'Pick another place.'; const there = s.placed.find((c) => c.hexes.includes(o.hex)); return empty(w, p.side, o.hex) || (there && there.seat === seat && byKind[there.card.k].sort === 'folk') ? '' : 'Something is in the way.'; }
@@ -55,7 +55,8 @@ export function why(w: World, seat: number, o: Command): string {
     case 'pick': {
       if (!todo) return 'Nothing to pick.';
       if (todo.k === 'card') return whole(o.n, -1, todo.cards.length - 1) ? '' : 'No such card.';
-      if (todo.k === 'charm') return whole(o.n, 0, todo.charms.length - 1) ? '' : 'No such charm.';
+      // A friend at the trader may have been quicker.
+      if (todo.k === 'charm') return !whole(o.n, 0, todo.charms.length - 1) ? 'No such charm.' : has(s, todo.charms[o.n]) ? 'The village already has that one.' : '';
       return 'Not that.';
     }
     case 'rank': {
@@ -64,9 +65,9 @@ export function why(w: World, seat: number, o: Command): string {
       return todo.k === 'trade' && todo.ranked ? 'Once a visit.' : todo.k === 'trade' && p.coins < rankPrice(w, seat) ? 'Not enough coins.' : '';
     }
     case 'drop': return todo?.k !== 'trade' ? 'Not now.' : todo.dropped ? 'Once a visit.' : p.coins < dropPrice(w, seat) ? 'Not enough coins.' : !allCards(w, seat).some((c) => c.id === o.card) ? 'No such card.' : allCards(w, seat).length <= 5 ? 'You need at least 5 cards.' : '';
-    case 'buy': { if (todo?.k !== 'trade') return 'Not now.'; const q = whole(o.n, 0, todo.stock.length - 1) ? todo.stock[o.n] : null; return !q || q.sold ? 'Sold.' : p.coins < q.price ? 'Not enough coins.' : ''; }
+    case 'buy': { if (todo?.k !== 'trade') return 'Not now.'; const q = whole(o.n, 0, todo.stock.length - 1) ? todo.stock[o.n] : null; return !q || q.sold ? 'Sold.' : q.sort === 'charm' && has(s, q.k) ? 'The village already has that one.' : p.coins < q.price ? 'Not enough coins.' : ''; }
     case 'leave': return todo?.k === 'trade' || todo?.k === 'forge' ? '' : 'Not now.';
-    case 'threat': return w.phase !== 'dawn' || w.seats.some((q) => q.side === p.side && q.todo.length) ? 'Something else first.' : whole(o.n, 0, s.options.length - 1) ? '' : 'No such threat.';
+    case 'threat': return w.phase !== 'dawn' || p.todo.length ? 'Something else first.' : whole(o.n, 0, s.options.length - 1) ? '' : 'No such threat.';
   }
   return 'No such thing.';
 }
@@ -75,11 +76,13 @@ export const can = (w: World, seat: number, o: Command) => !why(w, seat, o);
 export function act(w: World, seat: number, o: Command): boolean {
   if (why(w, seat, o)) return false;
   const p = w.seats[seat], s = w.sides[p.side], side = p.side, todo = p.todo[0];
+  // Whoever is still changing things is not ready after all.
+  if (o.c === 'play' || o.c === 'move' || o.c === 'take') p.ready = false;
   switch (o.c) {
     case 'play': {
       const i = p.hand.findIndex((c) => c.id === o.card), card = p.hand[i], def = byKind[card.k];
       p.embers -= costOf(w, seat, card.k); p.hand.splice(i, 1); p.played++;
-      if (def.sort === 'call') { if (!def.call!.once) p.discard.push(card); if (w.phase === 'night') s.firstCall = false; cast(ctxOf(w, side), seat, card, onMap(o.hex) ? o.hex : 0); break; }
+      if (def.sort === 'call') { if (!def.call!.once) p.discard.push(card); if (w.phase === 'night') p.firstCall = false; cast(ctxOf(w, side), seat, card, onMap(o.hex) ? o.hex : 0); break; }
       const same = matching(w, seat, card, o.hex), h = HEXES[o.hex];
       if (same) { same.card.r = Math.min(3, same.card.r + card.r); if (def.sort === 'folk') stand(w, s, same); emit(w, side, 'rank', h.x, h.z, same.card.r, card.k); }
       else { const rot = o.rot ?? 0, q: Placed = { card, seat, hex: o.hex, rot, hexes: def.sort === 'work' ? cover(def.work!.shape, o.hex, rot) : [o.hex] }; s.placed.push(q); if (def.sort === 'folk') stand(w, s, q); emit(w, side, 'place', h.x, h.z, 0, card.k); }
@@ -93,10 +96,10 @@ export function act(w: World, seat: number, o: Command): boolean {
     case 'take': { const q = s.placed.find((c) => c.card.id === o.card)!; lose(w, s, o.card); s.bodies = s.bodies.filter((b) => b.card !== o.card); s.works = s.works.filter((v) => v.card !== o.card); emit(w, side, 'pickup', HEXES[q.hex].x, HEXES[q.hex].z); settle(w, s); break; }
     case 'ready': p.ready = o.on ?? true; if (w.seats.every((q) => q.ready)) dusk(w); break;
     case 'power': {
-      p.usedPower = true; s.power = p.warden; const c = ctxOf(w, side);
+      p.usedPower = true; const c = ctxOf(w, side);
       if (p.warden === 'captain') { for (const b of c.folk) { b.ward += 45 + w.night * 4; shove(c.foes, b.x, b.z, 2.4, 1.6); } }
       else if (p.warden === 'witch') { for (const b of c.folk) heal(c, b, b.max / 2); for (const b of c.foes) if (b.x * b.x + b.z * b.z < (D * 3.4) * (D * 3.4)) stun(b, 3); }
-      else s.powerT = 7;
+      else { s.power = p.warden; s.powerT = 7; }
       emit(w, side, 'power', 0, 0, 0, p.warden); break;
     }
     case 'fuse': fuse(w, side); break;
@@ -113,7 +116,7 @@ export function act(w: World, seat: number, o: Command): boolean {
     }
     case 'buy': { if (todo.k !== 'trade') break; const q = todo.stock[o.n]; q.sold = true; p.coins -= q.price; if (q.sort === 'card') p.discard.push({ id: w.nextId++, k: q.k, r: q.r }); else gainCharm(s, q.k); emit(w, side, 'buy'); break; }
     case 'leave': p.todo.shift(); emit(w, side, 'pick'); break;
-    case 'threat': s.threat = s.options[o.n]; s.options = []; emit(w, side, 'pick'); if (w.sides.every((q) => !q.options.length)) nextDay(w); break;
+    case 'threat': p.vote = o.n; emit(w, side, 'pick'); if (mates(w, seat).some((q) => q.vote !== o.n)) break; s.threat = s.options[o.n]; s.options = []; if (w.sides.every((q) => !q.options.length)) nextDay(w); break;
   }
   return true;
 }

@@ -4,8 +4,9 @@ import { SEEDS, readCode, writeCode } from '../src/sim/code';
 import { byKind, CARDS, canRank, LOCKED, openCards, textOf } from '../src/sim/cards';
 import { CHARMS } from '../src/sim/charms';
 import { monster } from '../src/sim/combat';
-import { allCards } from '../src/sim/dawn';
+import { allCards, todoFor } from '../src/sim/dawn';
 import { BOSSES, FOES } from '../src/sim/foes';
+import { stand } from '../src/sim/guests';
 import { cover, GATES, HEXES, hexAt, hexOf, NEXT, steps, within } from '../src/sim/hex';
 import { LANDS } from '../src/sim/lands';
 import { act, can, why } from '../src/sim/orders';
@@ -15,6 +16,7 @@ import { barred, type Command, type World } from '../src/sim/types';
 import { WARDENS } from '../src/sim/wardens';
 import { createWorld, dusk, fingerprint, step } from '../src/sim/world';
 import { playRun } from './play';
+import SEEDED from './saves/seeds.json';
 
 /** The source of the simulation, to check what it uses. */
 const CODE = import.meta.glob(['../src/sim/*.ts', '../src/config/tuning.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -55,6 +57,18 @@ describe('the same run twice', () => {
     const at = (night: number) => JSON.stringify(threatsFor(5, 1, night, 'mire')); expect(at(8)).toBe(at(8));
     const a = fresh({ seed: 5 }), b = fresh({ seed: 5 }); put(a, 'knight'); night(a, ['wolf']); night(b, ['wolf', 'wolf']);
     expect(a.seats[0].todo).toEqual(b.seats[0].todo); expect(a.sides[0].options).toEqual(b.sides[0].options);
+  });
+});
+
+/** A number that changes if anything in it does. */
+const mark = (v: unknown) => { let h = 7; for (const c of JSON.stringify(v)) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0; return h; };
+describe('run codes from the first release', () => {
+  // If this fails, codes people have passed on bring different nights than they did. That can be worth it, but not by accident.
+  it('still bring the same map, nights and offers', () => {
+    for (const o of SEEDED) {
+      const w = createWorld({ seed: o.seed, hard: o.hard, pool: o.hard * 10 }); expect(mark(w.sides[0].ground)).toBe(o.map);
+      for (let n = 1; n <= 15; n++) { expect(mark(LANDS.map((l) => threatsFor(o.seed, o.hard, n, l.k))), `night ${n}`).toBe(o.nights[n - 1]); w.night = n; w.sides[0].threat.prize = { k: n % 2 ? 'charm' : 'card' }; expect(mark(todoFor(w, 0)), `offers ${n}`).toBe(o.offers[n - 1]); }
+    }
   });
 });
 
@@ -118,7 +132,7 @@ describe('the night', () => {
       if (w.phase === 'night') for (let i = 0; i < 40; i++) step(w);
     }
   });
-  it('gives every warden a power that works', () => { for (const q of WARDENS) { const w = fresh({ warden: q.k }); put(w, 'guard', 1); dusk(w); for (let i = 0; i < 60; i++) step(w); const was = JSON.stringify(w.sides[0]); expect(act(w, 0, { c: 'power' })).toBe(true); expect(JSON.stringify(w.sides[0])).not.toBe(was); expect(act(w, 0, { c: 'power' })).toBe(false); } });
+  it('gives every warden a power that works', () => { for (const q of WARDENS) { const w = fresh({ warden: q.k }); put(w, 'guard', 1); dusk(w); for (let i = 0; i < 60; i++) step(w); w.sides[0].bodies.find((b) => b.card)!.hp /= 2; const was = JSON.stringify(w.sides[0]); expect(act(w, 0, { c: 'power' })).toBe(true); expect(JSON.stringify(w.sides[0])).not.toBe(was); expect(act(w, 0, { c: 'power' })).toBe(false); } });
   it('fuses two guests, once, and hands them back', () => {
     const w = fresh(); put(w, 'quickstep', 1); put(w, 'tonnage', 2); dusk(w); step(w); expect(act(w, 0, { c: 'fuse' })).toBe(true); expect(w.sides[0].bodies.filter((b) => !b.foe).map((b) => b.k)).toEqual(['freight']);
     for (let i = 0; i < 20 * 11 && w.phase === 'night'; i++) step(w); expect(w.sides[0].bodies.filter((b) => b.card).map((b) => b.k).sort()).toEqual(['quickstep', 'tonnage']); expect(can(w, 0, { c: 'fuse' })).toBe(false);
@@ -155,5 +169,25 @@ describe('holding monsters', () => {
     const w = fresh({ hard: 0 }), s = w.sides[0]; s.threat = { ...s.threat, groups: [{ k: 'bandit', n: 9, gate: 0, t: 0, gap: 0.05, elite: false }] };
     w.seats[0].hand = [{ id: 900, k: 'guard', r: 1 }]; act(w, 0, { c: 'play', card: 900, hex: HEXES.findIndex((h) => h.q === 2 && h.r === 0) }); act(w, 0, { c: 'ready' });
     let most = 0; for (let i = 0; i < 900 && w.phase === 'night'; i++) { step(w); const g = s.bodies.find((b) => b.card === 900); if (g) most = Math.max(most, s.bodies.filter((b) => b.foe && b.aim === g.id).length); } expect(most).toBe(3); expect(s.leaks).toBeGreaterThan(0);
+  });
+});
+
+describe('being shot at', () => {
+  /** Folk round the hearth, and one archer who stands where none of them would reach it from their post. */
+  const scene = (folk: string[], foe = 'bowman') => {
+    const w = fresh({ hard: 0 }), s = w.sides[0]; s.ground = s.ground.map(() => 0); folk.forEach((k, i) => put(w, k, i + 1)); act(w, 0, { c: 'ready' });
+    s.coming = []; const b = s.bodies.find((q) => q.home === 1)!, f = monster(w, foe, b.x * 5, b.z * 5); s.bodies.push(f); return { w, s, f };
+  };
+  const out = (w: World) => w.sides[0].bodies.filter((b) => !b.foe && Math.hypot(b.x - HEXES[b.home].x, b.z - HEXES[b.home].z) > 0.8).map((b) => b.k);
+  it('makes a fighter go after whoever did it, and come home again', () => {
+    const { w, s, f } = scene(['guard']); let far = false; for (let i = 0; i < 1500 && w.phase === 'night'; i++) { step(w); far ||= out(w).includes('guard'); }
+    expect(far).toBe(true); expect(f.hp).toBeLessThanOrEqual(0); expect(s.leaks).toBe(0); expect(w.phase).toBe('dawn');
+  });
+  it('brings the neighbours, on foot or with a bow', () => {
+    const { w, s } = scene(['guard', 'woodcutter'], 'spitter'), bow = { card: { id: 950, k: 'archer', r: 1 }, seat: 0, hex: 4, rot: 0, hexes: [4] }; s.placed.push(bow); stand(w, s, bow); const helped = new Set<string>(); for (let i = 0; i < 1500 && w.phase === 'night'; i++) { step(w); for (const k of out(w)) helped.add(k); } expect(helped.size).toBe(3);
+  });
+  it('does not empty the village: whoever has a monster at hand stays with it', () => {
+    const { w, s } = scene(['guard', 'woodcutter']), b = s.bodies.find((q) => q.k === 'woodcutter')!, near = monster(w, 'hollow', b.x + 1.5, b.z); near.hp = near.max = 5000; s.bodies.push(near);
+    for (let i = 0; i < 160 && w.phase === 'night'; i++) step(w); expect(b.aim).toBe(near.id);
   });
 });

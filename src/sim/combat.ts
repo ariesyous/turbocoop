@@ -9,7 +9,7 @@ import { reroute } from './ground';
 import type { Body, EvKind, Side, Work, World, Zone } from './types';
 
 /** One side of the fight for one step, with everybody sorted. */
-export interface Ctx { w: World; s: Side; side: number; folk: Body[]; foes: Body[]; /** How many monsters each of your folk is keeping busy, by id. */ held?: Map<number, number>; }
+export interface Ctx { w: World; s: Side; side: number; folk: Body[]; foes: Body[]; /** How many monsters each of your folk is keeping busy, by id. */ held?: Map<number, number>; /** Who is being shot at, and by which monster. */ calls?: { by: Body; to: Body }[] }
 
 export function emit(w: World, side: number, k: EvKind, x = 0, z = 0, n = 0, s = '') { w.events.push({ k, x, z, n, s, side }); }
 export const away = (a: { x: number; z: number }, b: { x: number; z: number }) => { const x = a.x - b.x, z = a.z - b.z; return Math.sqrt(x * x + z * z); };
@@ -31,7 +31,7 @@ export function might(c: Ctx, b: Body, to?: Body): number {
 /** `src` is the card that did it, when that is not whoever struck. */
 export function hurt(c: Ctx, b: Body, n: number, by: Body | null, quiet = false, src = by && !by.foe ? by.k : '') {
   if (b.hp <= 0 || n <= 0) return;
-  const s = c.s;
+  const s = c.s; if (by?.foe && !b.foe) { b.foeId = by.id; b.mindT = T.minds; }
   if (b.weakT > 0) n *= 2;
   if (!b.foe) { const g = s.bonds.guard, own = tagged(b, 'guard'); n *= g === 2 ? (own ? 0.6 : 0.75) : g === 1 && own ? 0.8 : 1; }
   if (b.foe && FOES[b.k].shield && b.n > 0 && !quiet) { b.n--; emit(c.w, c.side, 'block', b.x, b.z); return; }
@@ -58,7 +58,8 @@ function fall(c: Ctx, b: Body) {
     s.kills++; if (b.boss) s.bosses++;
     emit(w, c.side, b.boss ? 'bossDown' : 'slain', b.x, b.z, 0, b.k);
     if (f.blast) { emit(w, c.side, 'burst', b.x, b.z, 2.4); for (const o of near(c.folk, b.x, b.z, 2.2)) hurt(c, o, f.blast, null); }
-    let pay = b.boss ? 8 : f.cost * T.coins.perCost * (b.elite ? 3 : 1);
+    // More players bring more monsters, but nobody should get rich by it.
+    let pay = b.boss ? 8 : (f.cost * T.coins.perCost * (b.elite ? 3 : 1)) / crowdOf(w);
     if ((b.boss || b.elite) && has(s, 'bounty')) pay *= 3;
     if (s.bonds.outlaw === 2) pay *= 1.5;
     let best = 0; for (const p of c.folk) if (p.k === 'pedlar' && p.hp > 0 && away(p, b) <= 3.4 * D) best = Math.max(best, at(byKind.pedlar.n, p.r));
@@ -69,7 +70,7 @@ function fall(c: Ctx, b: Body) {
   emit(w, c.side, 'fall', b.x, b.z, 0, b.k);
   if (has(s, 'grave')) { emit(w, c.side, 'burst', b.x, b.z, 2.6); for (const o of near(c.foes, b.x, b.z, 2.6)) hurt(c, o, 50, null); }
   if (!b.card) return;
-  if (!s.stood && w.seats[b.seat]?.warden === 'witch') { s.stood = true; b.hp = b.max / 2; b.stunT = 0.6; emit(w, c.side, 'revive', b.x, b.z); return; }
+  const own = w.seats[b.seat]; if (own?.warden === 'witch' && !own.stood) { own.stood = true; b.hp = b.max / 2; b.stunT = 0.6; emit(w, c.side, 'revive', b.x, b.z); return; }
   lose(w, s, b.card);
 }
 
@@ -105,12 +106,14 @@ export const stun = (b: Body, t: number) => { b.stunT = Math.max(b.stunT, b.boss
 /** Put somebody on the map. */
 export function spawn(w: World, o: Partial<Body> & { k: string; foe: boolean; x: number; z: number; hp: number }): Body {
   return { id: w.nextId++, seat: -1, card: 0, home: 0, r: 1, px: o.x, pz: o.z, fx: 0, fz: -1, max: o.hp, dmg: 0, cd: nextRandom(w) * 0.5, wind: 0, aim: 0, walking: false, stuck: 0,
-    hurtT: 0, stunT: 0, slowT: 0, burnT: 0, burnD: 0, burnK: '', hasteT: 0, weakT: 0, ward: 0, n: 0, t: 0, elite: false, boss: false, ...o };
+    hurtT: 0, stunT: 0, slowT: 0, burnT: 0, burnD: 0, burnK: '', hasteT: 0, weakT: 0, ward: 0, foeId: 0, mindT: 0, n: 0, t: 0, elite: false, boss: false, ...o };
 }
-/** How tough the night makes a monster. */
+/** How many times bigger the nights are for this many players around one hearth. */
+export const crowdOf = (w: World) => (w.mode === 'solo' ? 1 : T.pair.crowd(w.night));
+/** How tough the night makes a monster. There is only ever one boss, so for two players it has to be tougher instead. */
 export function toughness(w: World, k: string, elite = false): { hp: number; dmg: number } {
-  const f = FOES[k], hard = [0.74, 1, 1.2, 1.44][w.hard], night = f.boss ? 1 : w.night;
-  return { hp: Math.round(f.hp * T.growHp(night) * hard * (elite ? 3 : 1)), dmg: f.dmg * T.growDmg(night) * (0.5 + hard / 2) * (elite ? 1.5 : 1) };
+  const f = FOES[k], hard = [0.87, 1.06, 1.24, 1.46][w.hard], night = f.boss ? 1 : w.night;
+  return { hp: Math.round(f.hp * T.growHp(night) * hard * (elite ? 3 : 1) * (w.mode === 'solo' ? 1 : f.boss || elite ? T.pair.boss : T.pair.tough)), dmg: f.dmg * T.growDmg(night) * (0.5 + hard / 2) * (elite ? 1.5 : 1) * (w.mode === 'solo' ? 1 : T.pair.dmg) };
 }
 export function monster(w: World, k: string, x: number, z: number, elite = false): Body {
   const f = FOES[k];

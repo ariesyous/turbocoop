@@ -10,7 +10,7 @@ import { cover, HEXES, steps, within } from './hex';
 import { can, costOf, matching } from './orders';
 import { roadsOf } from './threats';
 import { barred, type Body, type Command, GROUND, type Side, type World } from './types';
-import { folkOut, limitOf } from './world';
+import { folkOut, limitOf, mates } from './world';
 
 const sideOf = (w: World, seat: number) => w.sides[w.seats[seat].side];
 const danger = (t: World['sides'][0]['threat']) => t.groups.reduce((n, g) => n + (FOES[g.k].cost || 40) * g.n * (g.elite ? 3 : 1), 0) * (t.twist === 'moon' ? 1.25 : t.twist === 'fog' ? 1.1 : 1);
@@ -23,11 +23,11 @@ function heat(s: Side): number[] {
 }
 const power = (c: { k: string; r: number }) => { const d = byKind[c.k]; return (d.cost * 10 + d.rare * 4 + 6) * [1, 1.8, 3][c.r - 1]; };
 
-/** Where each of the folk would stand if everything went to plan. */
-function posts(s: Side, list: { id: number; k: string; r: number }[]): Map<number, number> {
-  const hot = heat(s), out = new Map<number, number>(), taken = new Set<number>(s.placed.filter((p) => byKind[p.card.k].sort === 'work').flatMap((p) => p.hexes));
+/** Where each of a player's folk would stand if everything went to plan. A friend's folk stay where they are. */
+function posts(s: Side, seat: number, list: { id: number; k: string; r: number }[]): Map<number, number> {
+  const theirs = s.placed.filter((p) => p.seat !== seat && byKind[p.card.k].sort === 'folk'), hot = heat(s), out = new Map<number, number>(), taken = new Set<number>([...s.placed.filter((p) => byKind[p.card.k].sort === 'work'), ...theirs].flatMap((p) => p.hexes));
   const melee = (k: string) => { const f = byKind[k].folk!; return !f.range || f.act === 'dash' || f.act === 'leap'; };
-  const front: number[] = [];
+  const front: number[] = theirs.filter((p) => melee(p.card.k)).map((p) => p.hex);
   for (const c of [...list].sort((a, b) => Number(melee(b.k)) - Number(melee(a.k)) || power(b) - power(a) || a.id - b.id)) {
     const f = byKind[c.k].folk!, far = f.range ?? 0; let best = -1, score = -1e9;
     for (let h = 1; h < HEXES.length; h++) {
@@ -45,7 +45,7 @@ function posts(s: Side, list: { id: number; k: string; r: number }[]): Map<numbe
   if (guests.length > 1 && guests[0].k !== guests[1].k) { const a = out.get(guests[0].id)!, b = within(a, 1).find((h) => h > 0 && h !== a && !barred(s.ground[h]) && !taken.has(h)); if (b) out.set(guests[1].id, b); }
   return out;
 }
-const folkCards = (s: Side) => s.placed.filter((p) => byKind[p.card.k].sort === 'folk').map((p) => p.card);
+const folkCards = (s: Side, seat: number) => s.placed.filter((p) => p.seat === seat && byKind[p.card.k].sort === 'folk').map((p) => p.card);
 
 function spotFor(s: Side, k: string): { hex: number; rot: number } | null {
   const def = byKind[k].work!, hot = heat(s); let best: { hex: number; rot: number } | null = null, score = 0;
@@ -61,8 +61,9 @@ function spotFor(s: Side, k: string): { hex: number; rot: number } | null {
   return best;
 }
 
-function day(w: World, seat: number): Command {
-  const p = w.seats[seat], s = sideOf(w, seat), room = limitOf(w, s) - folkOut(s), save = w.night > 1 && p.hand.some((c) => byKind[c.k].call?.when === 'night') ? 1 : 0;
+function day(w: World, seat: number): Command | null {
+  const p = w.seats[seat], s = sideOf(w, seat), room = limitOf(w, seat) - folkOut(w, seat); if (p.ready) return null;
+  const save = w.night > 1 && p.hand.some((c) => byKind[c.k].call?.when === 'night') ? 1 : 0;
   let best: { v: number; o: Command } | null = null;
   const offer = (v: number, o: Command) => { if ((!best || v > best.v) && can(w, seat, o)) best = { v, o }; };
   for (const c of p.hand) {
@@ -77,15 +78,17 @@ function day(w: World, seat: number): Command {
     const same = s.placed.find((q) => matching(w, seat, c, q.hex) === q);
     if (same) { offer(def.sort === 'folk' ? 70 + power(c) : 34, { c: 'play', card: c.id, hex: same.hex }); continue; }
     if (def.sort === 'folk') {
-      if (room > 0) { const at = posts(s, [...folkCards(s), c]).get(c.id); if (at) offer(50 + power(c), { c: 'play', card: c.id, hex: at }); continue; }
-      const weak = folkCards(s).sort((a, b) => power(a) - power(b))[0]; if (weak && power(weak) < power(c) * 0.72) offer(48 + power(c), { c: 'take', card: weak.id });
+      if (room > 0) { const at = posts(s, seat, [...folkCards(s, seat), c]).get(c.id); if (at) offer(50 + power(c), { c: 'play', card: c.id, hex: at }); continue; }
+      const weak = folkCards(s, seat).sort((a, b) => power(a) - power(b))[0]; if (weak && power(weak) < power(c) * 0.72) offer(48 + power(c), { c: 'take', card: weak.id });
       continue;
     }
     const spot = spotFor(s, c.k), many = s.placed.filter((q) => q.card.k === c.k).length;
     if (spot) offer(30 + def.cost * 8 - many * 9, { c: 'play', card: c.id, ...spot });
   }
   if (best) return (best as { o: Command }).o;
-  for (const [id, hex] of posts(s, folkCards(s))) { const q = s.placed.find((c) => c.card.id === id)!; if (q.hex !== hex && can(w, seat, { c: 'move', card: id, hex })) return { c: 'move', card: id, hex }; }
+  // Two bots making room for each other could go on for ever, so whoever sits first settles down first.
+  if (mates(w, seat).some((q) => q !== p && !q.ready && w.seats.indexOf(q) < seat)) return null;
+  for (const [id, hex] of posts(s, seat, folkCards(s, seat))) { const q = s.placed.find((c) => c.card.id === id)!; if (q.hex !== hex && can(w, seat, { c: 'move', card: id, hex })) return { c: 'move', card: id, hex }; }
   return { c: 'ready' };
 }
 
@@ -123,20 +126,21 @@ const LIKES = ['table', 'whetstone', 'satchel', 'coal', 'cloaks', 'salt', 'stew'
 function wants(w: World, seat: number, c: { k: string; r: number }): number {
   const mine = allCards(w, seat), def = byKind[c.k], folk = mine.filter((o) => byKind[o.k].sort === 'folk').length, same = mine.filter((o) => o.k === c.k && o.r < 3).length;
   let v = power(c) * (def.sort === 'folk' ? 1 : def.sort === 'work' ? 0.75 : 0.8);
-  if (def.sort === 'folk') v += folk < limitOf(w, sideOf(w, seat)) + 2 ? 14 : 0;
+  if (def.sort === 'folk') v += folk < limitOf(w, seat) + 2 ? 14 : 0;
   if (same && canRank(c.k)) v += def.sort === 'folk' ? 16 : 5;
   for (const t of def.tags) v += mine.some((o) => o.k !== c.k && byKind[o.k].tags.includes(t)) ? 5 : 0;
   if (c.k === 'pedlar' || c.k === 'farmer') v -= 6;
   return v - Math.max(0, mine.length - 18) * 3;
 }
-function dawn(w: World, seat: number): Command {
+function dawn(w: World, seat: number): Command | null {
   const p = w.seats[seat], s = sideOf(w, seat), todo = p.todo[0], bestCard = () => allCards(w, seat).filter((c) => c.r < 3 && canRank(c.k)).sort((a, b) => Number(byKind[b.k].sort === 'folk') - Number(byKind[a.k].sort === 'folk') || power(b) - power(a) || a.id - b.id)[0];
-  if (!todo) { const n = s.options.map((t) => danger(t) * (t.prize.k === 'charm' ? 0.72 : t.prize.k === 'card' || t.prize.k === 'forge' ? 0.82 : t.prize.k === 'heal' && s.hearth < s.hearthMax - 5 ? 0.8 : 1) * (roadsOf(t).length > 2 ? 1.1 : 1)); return { c: 'threat', n: n.indexOf(Math.min(...n)) }; }
+  // Whoever sits first says what comes next, and the rest agree. If a friend would rather have something else, that is fine too.
+  if (!todo) { const said = mates(w, seat).find((q) => q !== p && q.vote >= 0); if (said) return said.vote === p.vote ? null : { c: 'threat', n: said.vote }; if (p.vote >= 0 || mates(w, seat)[0] !== p) return null; const n = s.options.map((t) => danger(t) * (t.prize.k === 'charm' ? 0.72 : t.prize.k === 'card' || t.prize.k === 'forge' ? 0.82 : t.prize.k === 'heal' && s.hearth < s.hearthMax - 5 ? 0.8 : 1) * (roadsOf(t).length > 2 ? 1.1 : 1)); return { c: 'threat', n: n.indexOf(Math.min(...n)) }; }
   if (todo.k === 'card') { const v = todo.cards.map((c) => wants(w, seat, c)), top = Math.max(...v); return { c: 'pick', n: top > 14 ? v.indexOf(top) : -1 }; }
-  if (todo.k === 'charm') return { c: 'pick', n: todo.charms.map((k, i) => ({ i, v: LIKES.indexOf(k) })).sort((a, b) => a.v - b.v)[0].i };
+  if (todo.k === 'charm') return { c: 'pick', n: todo.charms.map((k, i) => ({ i, v: s.charms.includes(k) ? 99 : LIKES.indexOf(k) })).sort((a, b) => a.v - b.v)[0].i };
   if (todo.k === 'forge') { const c = bestCard(); return c ? { c: 'rank', card: c.id } : { c: 'leave' }; }
   const c = bestCard(); if (!todo.ranked && c && p.coins >= rankPrice(w, seat)) return { c: 'rank', card: c.id };
-  const buy = todo.stock.map((q, i) => ({ i, v: q.sold || q.price > p.coins ? -1 : q.sort === 'charm' ? 60 - LIKES.indexOf(q.k) : wants(w, seat, q) - q.price })).sort((a, b) => b.v - a.v)[0];
+  const buy = todo.stock.map((q, i) => ({ i, v: q.sold || q.price > p.coins || (q.sort === 'charm' && s.charms.includes(q.k)) ? -1 : q.sort === 'charm' ? 60 - LIKES.indexOf(q.k) : wants(w, seat, q) - q.price })).sort((a, b) => b.v - a.v)[0];
   if (buy && buy.v > 18) return { c: 'buy', n: buy.i };
   const junk = allCards(w, seat).filter((q) => q.r === 1).sort((a, b) => power(a) - power(b))[0];
   if (!todo.dropped && junk && w.night > 4 && p.coins >= dropPrice(w, seat) + 4 && can(w, seat, { c: 'drop', card: junk.id })) return { c: 'drop', card: junk.id };

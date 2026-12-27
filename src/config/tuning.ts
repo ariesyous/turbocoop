@@ -8,9 +8,15 @@ export const T = {
   hand: 5,
   /** How many folk can stand at once. */
   limit: (night: number) => 4 + Math.floor(night / 3),
+  /** What changes for two players around one hearth: how many folk each can have, how many times bigger the nights are, and how much tougher that makes a monster or a boss. */
+  pair: { limit: (night: number) => 3 + Math.floor(night / 4), crowd: (night: number) => 1.65 + night * 0.055, tough: 1.4, dmg: 1.22, boss: 2.8 },
   hearth: 60,
   /** How the hearth itself lashes out at what comes near. */
   lash: { reach: 4.4, damage: 7, every: 1 },
+  /** How many seconds somebody who was hit from out of reach keeps going after whoever did it. */
+  minds: 5,
+  /** How many hexes away somebody has to be for the rest to come and help them against an archer. */
+  helps: 3.4,
   /** What each rank does to health and damage. */
   rank: [1, 1.7, 2.7],
   /** Monsters walk this many steps round a wall before they would rather break it. */

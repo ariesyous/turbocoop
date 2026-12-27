@@ -44,7 +44,7 @@ export class Hud {
     const e = this.e, s = w.sides[0], p = w.seats[0], day = w.phase === 'day', night = w.phase === 'night', busy = w.phase === 'dawn' || w.phase === 'over', left = s.coming.length + s.bodies.filter((b) => b.foe).length;
     this.root.classList.toggle('night', night); this.root.classList.toggle('busy', busy);
     e.bar.style.transform = `scaleX(${Math.max(0, s.hearth / s.hearthMax)})`; put(e.num, `${Math.max(0, Math.ceil(s.hearth))} / ${s.hearthMax}`); e.hearth.classList.toggle('low', s.hearth < s.hearthMax * 0.34);
-    put(e.coins, String(p.coins)); const limit = limitOf(w, s), out = folkOut(s); put(e.folk, `${out}/${limit}`); e.folk.parentElement!.classList.toggle('full', out >= limit);
+    put(e.coins, String(p.coins)); const limit = limitOf(w, 0), out = folkOut(w, 0); put(e.folk, `${out}/${limit}`); e.folk.parentElement!.classList.toggle('full', out >= limit);
     const n = countTags(s); put(e.bonds, TAGS.filter((t) => n[t]).sort((a, b) => s.bonds[b] - s.bonds[a] || n[b] - n[a]).map((t) => `<span class="bond ${t} on${s.bonds[t]}" data-tip="bond:${t}"><i></i>${BONDS[t].name}<b>${n[t]}/${BONDS[t].need[s.bonds[t] ? 1 : 0]}</b></span>`).join(''));
     put(e.charms, s.charms.map((k) => `<span data-tip="charm:${k}">${pic('icon', k)}</span>`).join(''));
     put(e.track, `<b class="disp">${o.hold && night ? 'Paused, night' : night || (w.phase === 'over' && !w.won) ? 'Night' : busy ? 'Dawn after night' : 'Day'} ${w.night}</b><div>${Array.from({ length: NIGHTS }, (_, i) => { const d = i + 1; return `<i class="${d < w.night || (d === w.night && busy) ? 'past' : d === w.night ? 'now' : ''}${bossNight(d) ? ' boss' : ''}">${bossNight(d) ? sign('boss') : ''}</i>`; }).join('')}</div>`);
@@ -73,7 +73,7 @@ export class Hud {
 
   /** The cards in hand. Each keeps its own element, so they can slide about instead of jumping. */
   private hand(w: World, table: Table) {
-    const p = w.seats[0], s = w.sides[0], hand = w.phase === 'dawn' || w.phase === 'over' ? [] : p.hand, key = `${w.phase}.${s.done}.${p.embers}.${s.firstCall}.${s.fallen.length}.${s.hearth < s.hearthMax}.${hand.map((c) => c.id).join()}.${s.placed.map((q) => `${q.card.id}/${q.hex}/${q.card.r}`).join()}`;
+    const p = w.seats[0], s = w.sides[0], hand = w.phase === 'dawn' || w.phase === 'over' ? [] : p.hand, key = `${w.phase}.${s.done}.${p.embers}.${p.firstCall}.${s.fallen.length}.${s.hearth < s.hearthMax}.${hand.map((c) => c.id).join()}.${s.placed.map((q) => `${q.card.id}/${q.hex}/${q.card.r}`).join()}`;
     if (key !== this.stuck.key) { this.stuck = { key, no: new Map(hand.map((c) => [c.id, useless(w, c)])) }; }
     for (const [id, c] of this.cards) if (!hand.some((o) => o.id === id)) { this.cards.delete(id); c.el.classList.add('leave'); setTimeout(() => c.el.remove(), 220); }
     const box = this.e.hand, wide = box.clientWidth, em = parseFloat(getComputedStyle(document.documentElement).fontSize), size = em * 8.6, step = hand.length > 1 ? Math.min(size + em * 0.4, (wide - size) / (hand.length - 1)) : 0, from = (wide - size - step * (hand.length - 1)) / 2;
