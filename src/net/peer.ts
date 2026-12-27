@@ -21,7 +21,7 @@ function tend(c: DataConnection, text: (t: string) => void, gone: () => void, op
   });
   c.on('data', (d) => { heard = performance.now(); if (typeof d === 'string' && d !== '.' && !over) text(d); });
   c.on('close', end); c.on('error', end);
-  return { send: (t: string) => { if (c.open) c.send(t); }, close: end };
+  return { send: (t: string) => { if (c.open) c.send(t); }, close: end, /** How long since anything came through. */ quiet: () => performance.now() - heard };
 }
 export type Wire = ReturnType<typeof tend>;
 
@@ -51,8 +51,10 @@ export class Room extends Line {
     const code = fixed || newCode(), peer = (this.peer = new P(ROOM + code));
     peer.on('open', () => { if (!this.done) this.on.open(code); });
     peer.on('connection', (c) => {
-      if (this.wire) { c.on('open', () => { c.send('{"k":"no","why":"full"}'); setTimeout(() => c.close(), 500); }); return; }
-      const wire: Wire = tend(c, (t) => { if (this.wire === wire) this.on.text(t); }, () => { if (this.wire === wire) { this.wire = null; if (!this.done) this.on.leave(); } }, () => { if (this.done || this.wire) wire.close(); else { this.wire = wire; this.on.join(wire); } });
+      const wire: Wire = tend(c, (t) => { if (this.wire === wire) this.on.text(t); }, () => { if (this.wire === wire) { this.wire = null; if (!this.done) this.on.leave(); } }, () => {
+        // A friend whose line broke may be back before we have noticed that they were gone.
+        const was = this.wire; if (this.done) wire.close(); else if (was && was.quiet() < 4500) { wire.send('{"k":"no","why":"full"}'); setTimeout(wire.close, 500); } else { this.wire = wire; was?.close(); this.on.join(wire); }
+      });
     });
     peer.on('error', (e) => {
       if (this.done) return;

@@ -1,6 +1,7 @@
 /** Everything you hear. The recordings come from Emberwick; anything without one is played by a small synthesiser. */
 import { byKind } from '../sim/cards';
 import type { Ev, World } from '../sim/types';
+import { mySide } from '../ui/seat';
 
 const FILES = import.meta.glob<string>('./files/*.mp3', { eager: true, query: '?url', import: 'default' });
 const takes = (name: string) => Object.keys(FILES).filter((k) => k.replace(/^\.\/files\/|(-\d+)?\.mp3$/g, '') === name).map((k) => FILES[k]);
@@ -70,7 +71,7 @@ export class Sound {
 
   /** Called every frame. `w` is null on the title screen. */
   update(w: World | null) {
-    if (!this.ctx || this.ctx.state !== 'running') return; const s = w?.sides[0], night = w?.phase === 'night', boss = night && s!.bodies.some((b) => b.boss), land = s?.threat.land ?? 'valley';
+    if (!this.ctx || this.ctx.state !== 'running') return; const s = (w ? mySide(w) : undefined), night = w?.phase === 'night', boss = night && s!.bodies.some((b) => b.boss), land = s?.threat.land ?? 'valley';
     if (this.vol.music) this.music.set(!w ? 'music-title' : boss ? 'music-boss' : night ? 'music-combat' : 'music-village');
     if (this.vol.sfx) { this.air.set(land !== 'valley' ? `amb-${land}` : night ? 'amb-night' : 'amb-day'); this.fire.set(w ? 'amb-fire' : ''); }
   }

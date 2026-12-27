@@ -8,6 +8,7 @@ import { routes } from '../sim/ground';
 import { cover, GATES, HEXES, hexAt, NEXT } from '../sim/hex';
 import { can, matching, why } from '../sim/orders';
 import type { Body, Card, Command, Placed, Work, World } from '../sim/types';
+import { mySeat, mySide, myself } from './seat';
 
 export interface Host { w: World; view: View; act(o: Command): boolean; say(text: string): void; ui(k: 'lift' | 'drop' | 'no' | 'click'): void }
 interface Press { kind: 'card' | 'play' | 'folk' | 'pan' | 'turn'; id: number; x: number; y: number; lx: number; ly: number; moved: boolean; again?: boolean }
@@ -15,8 +16,8 @@ const isWall = (k: string) => { const q = byKind[k].work; return !!q && !q.trap;
 
 /** Why a card cannot be used at all right now, or nothing if it can go somewhere. */
 export function useless(w: World, card: Card): string {
-  const def = byKind[card.k]; if (def.call?.aim === 'none') return why(w, 0, { c: 'play', card: card.id, hex: 0 });
-  let best = ''; for (let h = 1; h < HEXES.length; h++) for (let rot = 0; rot < (def.sort === 'work' && def.work!.shape !== 'one' ? 6 : 1); rot++) { const no = why(w, 0, { c: 'play', card: card.id, hex: h, rot }); if (!no) return ''; if (!best || /in the way|not fit|one of your folk/.test(best)) best = no; }
+  const def = byKind[card.k]; if (def.call?.aim === 'none') return why(w, mySeat(), { c: 'play', card: card.id, hex: 0 });
+  let best = ''; for (let h = 1; h < HEXES.length; h++) for (let rot = 0; rot < (def.sort === 'work' && def.work!.shape !== 'one' ? 6 : 1); rot++) { const no = why(w, mySeat(), { c: 'play', card: card.id, hex: h, rot }); if (!no) return ''; if (!best || /in the way|not fit|one of your folk/.test(best)) best = no; }
   return best;
 }
 
@@ -34,7 +35,7 @@ export class Table {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (this.turns() && !e.ctrlKey) this.turn(e.deltaY > 0 ? 1 : -1); else host.view.cam.zoom(e.deltaY * 0.0011); }, { passive: false });
   }
-  private get side() { return this.host.w.sides[0]; }
+  private get side() { return mySide(this.host.w); }
   /** Whether what is held can be turned. */
   turns() { return !!this.held && byKind[this.held.card.k].sort === 'work' && byKind[this.held.card.k].work!.shape !== 'one'; }
   turn(by = 1) { if (this.held) { this.held.turn = (this.held.turn + by + 6) % 6; this.cache.key = ''; } }
@@ -57,7 +58,7 @@ export class Table {
     if (e.button === 2 || e.button === 1) { if (this.held) this.held = null; else press('turn'); this.picked = 0; return; }
     if (this.held) return press('play');
     const p = this.host.w.phase === 'day' ? this.placed() : undefined;
-    if (p) { press('folk'); this.lifting = p.card.id; } else press('pan');
+    if (p && p.seat === mySeat()) { press('folk'); this.lifting = p.card.id; } else press('pan');
   }
   /** Which placed card is being dragged across the map. */
   private lifting = 0;
@@ -97,7 +98,7 @@ export class Table {
   /** Which way a work should lie here: across the way in for walls, along it for traps, unless it has been turned. */
   private rot(h: number): number {
     const c = this.held?.card, shape = c && byKind[c.k].work?.shape; if (!c || !shape || shape === 'one' || h < 0) return 0; const known = this.cache.turnAt.get(h); if (known !== undefined) return known;
-    const along = Math.max(0, NEXT[h].indexOf(this.side.flow[h])), first = shape === 'line' ? along + (HEXES[h].q * HEXES[h].r < 0 ? 1 : 2) : along, fits = (r: number) => can(this.host.w, 0, { c: 'play', card: c.id, hex: h, rot: r }); let rot = (first + this.held!.turn) % 6;
+    const along = Math.max(0, NEXT[h].indexOf(this.side.flow[h])), first = shape === 'line' ? along + (HEXES[h].q * HEXES[h].r < 0 ? 1 : 2) : along, fits = (r: number) => can(this.host.w, mySeat(), { c: 'play', card: c.id, hex: h, rot: r }); let rot = (first + this.held!.turn) % 6;
     if (!this.held!.turn) for (const d of [0, 1, 5, 2, 4, 3]) if (fits((first + d) % 6)) { rot = (first + d) % 6; break; }
     this.cache.turnAt.set(h, rot); return rot;
   }
@@ -115,30 +116,30 @@ export class Table {
   /** Everything the map should show about what the player has in mind. */
   think() {
     const { w, view } = this.host, s = this.side, h = noHints(), day = w.phase === 'day', c = this.held?.card, def = c && byKind[c.k], live = this.over || this.press?.kind === 'card', above = this.y < this.floor || this.press?.kind !== 'card', at = live && above ? this.hex() : -1; view.hints = h;
-    if (c && !w.seats[0].hand.some((q) => q.id === c.id)) { this.held = null; return; }
+    if (c && !myself(w).hand.some((q) => q.id === c.id)) { this.held = null; return; }
     if (c && def && !(day || w.phase === 'night')) { this.held = null; return; }
     if (w.phase === 'dawn' || w.phase === 'over') return;
-    const spin = !!def?.work && def.work.shape !== 'one', key = `${c?.id}.${this.held?.turn}.${w.phase}.${w.seats[0].embers}.${s.placed.map((p) => p.card.id + '/' + p.hex + '/' + p.rot + '/' + p.card.r).join()}`;
+    const spin = !!def?.work && def.work.shape !== 'one', key = `${c?.id}.${this.held?.turn}.${w.phase}.${myself(w).embers}.${s.placed.map((p) => p.card.id + '/' + p.hex + '/' + p.rot + '/' + p.card.r).join()}`;
     if (key !== this.cache.key) {
       this.cache = { key, ok: [], turnAt: new Map() };
-      if (c && def && def.call?.aim !== 'none' && !(def.call && !day)) for (let i = 1; i < HEXES.length; i++) if (can(w, 0, { c: 'play', card: c.id, hex: i, rot: spin ? this.rot(i) : 0 })) this.cache.ok.push(i);
+      if (c && def && def.call?.aim !== 'none' && !(def.call && !day)) for (let i = 1; i < HEXES.length; i++) if (can(w, mySeat(), { c: 'play', card: c.id, hex: i, rot: spin ? this.rot(i) : 0 })) this.cache.ok.push(i);
     }
     let ghost: Work[] = [];
     if (c && def) {
       if (def.sort !== 'call') {
         h.ok = this.cache.ok;
         if (at > 0) {
-          const rot = this.rot(at), same = matching(w, 0, c, at), good = can(w, 0, { c: 'play', card: c.id, hex: at, rot }), hexes = def.sort === 'work' ? cover(def.work!.shape, at, rot) : [at]; h.hover = at;
+          const rot = this.rot(at), same = matching(w, mySeat(), c, at), good = can(w, mySeat(), { c: 'play', card: c.id, hex: at, rot }), hexes = def.sort === 'work' ? cover(def.work!.shape, at, rot) : [at]; h.hover = at;
           if (same) h.chosen = same.hexes; else h.ghost = { k: c.k, hexes, hex: at, rot, good };
-          const r = view.reach(w, 0, c.k, at); if (r) h.ring = { x: HEXES[at].x, z: HEXES[at].z, r, c: 'plain' };
+          const r = view.reach(w, myself(w).side, c.k, at); if (r) h.ring = { x: HEXES[at].x, z: HEXES[at].z, r, c: 'plain' };
           if (good && !same && isWall(c.k)) ghost = hexes.map((hex) => ({ hex, hp: 1, k: c.k }) as Work);
         }
-      } else if (def.call!.aim === 'hex' && at >= 0) h.ring = { x: HEXES[at].x, z: HEXES[at].z, r: ringOf(s.charms, c.k) || 1.2, c: can(w, 0, { c: 'play', card: c.id, hex: at }) ? 'good' : 'bad' };
+      } else if (def.call!.aim === 'hex' && at >= 0) h.ring = { x: HEXES[at].x, z: HEXES[at].z, r: ringOf(s.charms, c.k) || 1.2, c: can(w, mySeat(), { c: 'play', card: c.id, hex: at }) ? 'good' : 'bad' };
       else if (def.call!.aim === 'folk') { for (const b of s.bodies) if (!b.foe && b.card && day) h.ok.push(b.home); const b = live ? this.folk() : undefined; if (b) h.ring = { x: b.x, z: b.z, r: 1.1, c: 'good' }; }
     } else {
       const moving = this.moving;
-      if (moving) { h.lifted = moving.card.id; for (let i = 1; i < HEXES.length; i++) if (can(w, 0, { c: 'move', card: moving.card.id, hex: i })) h.ok.push(i); if (at > 0) { h.hover = at; h.ghost = { k: moving.card.k, hexes: [at], hex: at, rot: 0, good: at === moving.hex || h.ok.includes(at) }; const r = view.reach(w, 0, moving.card.k, at); if (r) h.ring = { x: HEXES[at].x, z: HEXES[at].z, r, c: 'plain' }; } }
-      else { const p = (this.picked && s.placed.find((q) => q.card.id === this.picked)) || (live && !this.press ? this.placed() : undefined); if (p) { const b = s.bodies.find((q) => q.card === p.card.id); if (day) h.chosen = p.hexes; const r = view.reach(w, 0, p.card.k, p.hex, b); if (r) h.ring = { x: b && !day ? b.x : HEXES[p.hex].x, z: b && !day ? b.z : HEXES[p.hex].z, r, c: 'plain' }; } else if (day && at > 0) h.hover = at; }
+      if (moving) { h.lifted = moving.card.id; for (let i = 1; i < HEXES.length; i++) if (can(w, mySeat(), { c: 'move', card: moving.card.id, hex: i })) h.ok.push(i); if (at > 0) { h.hover = at; h.ghost = { k: moving.card.k, hexes: [at], hex: at, rot: 0, good: at === moving.hex || h.ok.includes(at) }; const r = view.reach(w, myself(w).side, moving.card.k, at); if (r) h.ring = { x: HEXES[at].x, z: HEXES[at].z, r, c: 'plain' }; } }
+      else { const p = (this.picked && s.placed.find((q) => q.card.id === this.picked)) || (live && !this.press ? this.placed() : undefined); if (p) { const b = s.bodies.find((q) => q.card === p.card.id); if (day) h.chosen = p.hexes; const r = view.reach(w, myself(w).side, p.card.k, p.hex, b); if (r) h.ring = { x: b && !day ? b.x : HEXES[p.hex].x, z: b && !day ? b.z : HEXES[p.hex].z, r, c: 'plain' }; } else if (day && at > 0) h.hover = at; }
     }
     if (day) {
       const n = new Map<number, number>(); for (const g of s.threat.groups) n.set(g.gate, (n.get(g.gate) ?? 0) + (FOES[g.k].cost || 40) * g.n);

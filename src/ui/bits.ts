@@ -11,6 +11,7 @@ import { landOf } from '../sim/lands';
 import { TWISTS } from '../sim/threats';
 import { type Prize, type Tag, TAGS, type World } from '../sim/types';
 import { WARDENS } from '../sim/wardens';
+import { friendName, myFriend, mySide } from './seat';
 
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 export function make(html: string): HTMLElement { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild as HTMLElement; }
@@ -73,11 +74,12 @@ export function tipFor(spec: string, w: World | null): string {
     case 'card': return `<div class="tipcard">${cardFace(k, Number(extra) || 1)}</div>${rankLine(k, Number(extra) || 1)}${byKind[k].folk ? KEY : ''}`;
     case 'foe': { const f = FOES[k], g = w ? toughness(w, k, extra === 'x') : f; return box(f.name, f.about, `<div class="stats"><span>${sign('heart')}${g.hp}</span><span>${sign('sword')}${Math.round(g.dmg)}</span><span>${sign('bite')}${f.bite}</span></div>`) + `<small>${sign('bite')} is what it takes from the hearth if it gets there.</small>`; }
     case 'charm': { const c = charmOf(k); return box(c.name, c.text); }
-    case 'bond': { const b = BONDS[k as Tag], n = w ? countTags(w.sides[0])[k as Tag] : 0, have = w ? w.sides[0].bonds[k as Tag] : 0; return `<b>${b.name}</b><p>${n} different ${b.name.toLowerCase()} folk on the map.</p><ul><li class="${have >= 1 ? 'on' : ''}"><i>${b.need[0]}</i>${b.text[0]}</li><li class="${have >= 2 ? 'on' : ''}"><i>${b.need[1]}</i>${b.text[1]}</li></ul>`; }
+    case 'bond': { const b = BONDS[k as Tag], n = w ? countTags(mySide(w))[k as Tag] : 0, have = w ? mySide(w).bonds[k as Tag] : 0; return `<b>${b.name}</b><p>${n} different ${b.name.toLowerCase()} folk on the map.</p><ul><li class="${have >= 1 ? 'on' : ''}"><i>${b.need[0]}</i>${b.text[0]}</li><li class="${have >= 2 ? 'on' : ''}"><i>${b.need[1]}</i>${b.text[1]}</li></ul>`; }
     case 'twist': { const t = TWISTS[k as keyof typeof TWISTS]; return box(t.name, t.text); }
     case 'land': { const l = landOf(k); return box(l.name, l.about); }
     case 'prize': return box('If you hold', PRIZE_TIP[k as Prize['k']]);
     case 'warden': { const q = WARDENS.find((o) => o.k === k)!; return box(q.power.name, q.power.text) + '<small>Once a night.</small>'; }
+    case 'mate': { const f = w ? myFriend(w) : undefined; return f ? box(esc(friendName(w!)), f.hand.length ? `Holding ${f.hand.map((c) => nameOf(c.k)).join(', ')}.` : 'Holding no cards.') + `<small>${WARDENS.find((q) => q.k === f.warden)?.name}. Their power is ${f.usedPower ? 'used up for tonight' : 'still to come'}.</small>` : ''; }
     case 'say': return box(k, extra ?? '');
   }
   return '';

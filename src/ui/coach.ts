@@ -3,20 +3,22 @@ import { save, store } from '../meta';
 import { byKind } from '../sim/cards';
 import { limitOf, folkOut } from '../sim/world';
 import type { World } from '../sim/types';
+import { mySeat, mySide, myself } from './seat';
 
 interface Tip { k: string; text: string; /** When to say it, and when it has been taken in. */ when: (w: World) => boolean; done: (w: World) => boolean }
-const folk = (w: World) => folkOut(w, 0), day = (w: World) => w.phase === 'day', has = (w: World, f: (k: string) => boolean) => w.seats[0].hand.some((c) => f(c.k)), sort = (k: string) => byKind[k].sort, embers = (w: World) => w.seats[0].embers;
+const folk = (w: World) => folkOut(w, mySeat()), day = (w: World) => w.phase === 'day', has = (w: World, f: (k: string) => boolean) => myself(w).hand.some((c) => f(c.k)), sort = (k: string) => byKind[k].sort, embers = (w: World) => myself(w).embers;
 const TIPS: Tip[] = [
   { k: 'first', text: 'Tonight monsters come down the <b>orange arrows</b>, and they want to put your fire out. <b>Drag a guard onto the arrows</b>, close to the hearth.', when: (w) => day(w) && w.night === 1 && folk(w) === 0, done: (w) => folk(w) > 0 || !day(w) },
   { k: 'second', text: 'Every card costs <b>embers</b>, and you get new ones each day. <b>Put somebody else beside them.</b> Folk fight on their own, and they stay on the map until they fall.', when: (w) => day(w) && w.night === 1 && folk(w) === 1 && embers(w) > 0, done: (w) => folk(w) > 1 || embers(w) === 0 || !day(w) },
   { k: 'save', text: 'Embers you do not spend are there for you <b>at night</b>, when calls like Firebomb and Mend are played. When you are ready, <b>light the night</b>.', when: (w) => day(w) && w.night === 1 && folk(w) > 0, done: (w) => !day(w) },
-  { k: 'night', text: 'Your folk know what to do. If things get tight, <b>drag a call onto the fight</b>. One more ember comes in every 11 seconds, and your <b>warden’s power</b> works once a night.', when: (w) => w.phase === 'night' && w.sides[0].t > 2.5, done: (w) => w.phase !== 'night' || w.sides[0].t > 17 },
-  { k: 'rank', text: 'That card is already out there. <b>Drop it on its match</b> to make that one stronger. Three ranks is the limit.', when: (w) => day(w) && w.seats[0].hand.some((c) => sort(c.k) !== 'call' && w.sides[0].placed.some((p) => p.card.k === c.k && p.card.r < 3 && c.k !== 'snare')), done: (w) => !day(w) || w.sides[0].placed.some((p) => p.card.r > 1) },
+  { k: 'night', text: 'Your folk know what to do. If things get tight, <b>drag a call onto the fight</b>. One more ember comes in every 11 seconds, and your <b>warden’s power</b> works once a night.', when: (w) => w.phase === 'night' && mySide(w).t > 2.5, done: (w) => w.phase !== 'night' || mySide(w).t > 17 },
+  { k: 'rank', text: 'That card is already out there. <b>Drop it on its match</b> to make that one stronger. Three ranks is the limit.', when: (w) => day(w) && myself(w).hand.some((c) => sort(c.k) !== 'call' && mySide(w).placed.some((p) => p.card.k === c.k && p.card.r < 3 && c.k !== 'snare')), done: (w) => !day(w) || mySide(w).placed.some((p) => p.card.r > 1) },
   { k: 'wall', text: '<b>Walls bend the road.</b> While you hold one, the arrows show where the monsters would go instead. Turn it with <b>R</b> or the mouse wheel.', when: (w) => day(w) && w.night > 1 && has(w, (k) => k === 'palisade' || k === 'stonewall'), done: (w) => !day(w) || !has(w, (k) => k === 'palisade' || k === 'stonewall') },
   { k: 'hold', text: 'One of your folk can only keep <b>so many monsters busy</b>. A guard holds three. The rest walk on, and wolves slip past everybody, so <b>keep somebody by the fire</b>.', when: (w) => day(w) && w.night === 3, done: (w) => !day(w) },
   { k: 'move', text: 'New road tonight. Folk already on the map can be <b>dragged somewhere else for free</b>, as often as you like.', when: (w) => day(w) && w.night > 1 && folk(w) > 1, done: (w) => !day(w) },
-  { k: 'limit', text: 'The village is full. Play a card on its match, or click somebody and <b>take them back</b> to make room. There is more room every third night.', when: (w) => day(w) && folk(w) >= limitOf(w, 0) && has(w, (k) => sort(k) === 'folk'), done: (w) => !day(w) || folk(w) < limitOf(w, 0) },
-  { k: 'boss', text: '<b>A boss comes tonight.</b> If it reaches the hearth it stays there and keeps biting, so stop it on the way. Save some embers.', when: (w) => day(w) && !!w.sides[0].threat.boss, done: (w) => !day(w) },
+  { k: 'limit', text: 'The village is full. Play a card on its match, or click somebody and <b>take them back</b> to make room. There is more room every few nights.', when: (w) => day(w) && folk(w) >= limitOf(w, mySeat()) && has(w, (k) => sort(k) === 'folk'), done: (w) => !day(w) || folk(w) < limitOf(w, mySeat()) },
+  { k: 'pair', text: 'You two share <b>one fire</b>. Your friend’s folk have violet rings and count for your bonds, and you can <b>play a card onto their match</b> to make it stronger.', when: (w) => w.mode === 'coop' && day(w) && w.night > 1, done: (w) => !day(w) },
+  { k: 'boss', text: '<b>A boss comes tonight.</b> If it reaches the hearth it stays there and keeps biting, so stop it on the way. Save some embers.', when: (w) => day(w) && !!mySide(w).threat.boss, done: (w) => !day(w) },
 ];
 
 export class Coach {

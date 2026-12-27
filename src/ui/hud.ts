@@ -11,18 +11,22 @@ import { bossNight, countOf, roadsOf, TWISTS } from '../sim/threats';
 import { type Ev, NIGHTS, TAGS, type Threat, type World } from '../sim/types';
 import { folkOut, limitOf } from '../sim/world';
 import { wardenOf } from '../sim/wardens';
-import { cardFace, make, nameOf, pic, prizeText, put, sign, tipFor, wardenPic } from './bits';
+import { cardFace, esc, make, nameOf, pic, prizeText, put, sign, tipFor, wardenPic } from './bits';
+import { friendName, myFriend, mySeat, mySide, myself } from './seat';
 import { type Table, useless } from './table';
 
 /** A little map of the roads, with the ones in use tonight lit up. The first road is east, and they go round anticlockwise. */
 export const compass = (roads: number[]) => `<svg class="compass" viewBox="-20 -20 40 40" aria-hidden="true"><polygon points="${[0, 1, 2, 3, 4, 5].map((i) => { const a = (i * 60 + 30) * Math.PI / 180; return `${(Math.cos(a) * 12).toFixed(1)},${(-Math.sin(a) * 12).toFixed(1)}`; }).join(' ')}"/><circle r="3"/>${roads.map((g) => `<path transform="rotate(${-g * 60}) translate(18 0)" d="M0-4.500-7 0 0 4.500z"/>`).join('')}</svg>`;
 export const mobs = (t: Threat) => `<div class="mobs">${countOf(t).map((g) => `<span class="mob${g.elite ? ' elite' : ''}${FOES[g.k].boss ? ' boss' : ''}" data-tip="foe:${g.k}${g.elite ? ':x' : ''}">${pic('foe', g.k)}<em>${FOES[g.k].boss ? 'Boss' : `×${g.n}`}</em></span>`).join('')}</div>`;
 
+/** What the screen needs to know about a night that is shared. */
+export interface Together { /** How fast it really goes: the slower of the two. */ speed: number; away: boolean; gone: boolean; late: boolean; /** Cards the host has yet to answer for. */ pending(card: number): boolean }
+
 export class Hud {
   readonly root = make(`<div class="hud" hidden>
     <div class="status"><div class="fire panel" data-tip="say:The hearth:Monsters that reach it bite health out of it. If it goes out, the run is over."><i class="flame">${pic('icon', 'heal')}</i><div class="bar"><i></i><span></span></div></div>
-      <div class="purse"><span data-tip="say:Coins:For the trader, who comes by after every third night.">${pic('icon', 'coins')}<b class="coins"></b></span><span data-tip="say:Folk:How many of your folk are out on the map, and how many there is room for. There is more room every third night.">${sign('folk')}<b class="many"></b></span></div>
-      <div class="bonds"></div><div class="charms"></div></div>
+      <div class="purse"><span data-tip="say:Coins:For the trader, who comes by after every third night.">${pic('icon', 'coins')}<b class="coins"></b></span><span data-tip="say:Folk:How many of your folk are out on the map, and how many there is room for. There is more room every few nights.">${sign('folk')}<b class="many"></b></span></div>
+      <div class="mate" data-tip="mate:" hidden></div><div class="bonds"></div><div class="charms"></div></div>
     <div class="track"></div><div class="bossbar" hidden></div>
     <div class="corner"><div class="speeds">${[1, 2, 3].map((n) => `<button class="round" data-do="speed:${n}" aria-label="Speed ${n}">${n}×</button>`).join('')}</div><button class="round hold" data-do="hold" aria-label="Pause"></button><button class="round" data-do="menu" aria-label="Menu">${sign('menu')}</button></div>
     <div class="tonight panel"></div>
@@ -34,21 +38,23 @@ export class Hud {
     <button class="turnit btn alt" data-do="turn" hidden>${sign('turn')} Turn</button>
     <div class="pick panel" hidden></div><div class="feed"></div><div class="dragged" hidden></div></div>`);
   private q = <T extends HTMLElement>(s: string) => this.root.querySelector<T>(s)!;
-  private e = { bar: this.q('.fire .bar i'), num: this.q('.fire .bar span'), hearth: this.q('.fire'), coins: this.q('.coins'), folk: this.q('.many'), bonds: this.q('.bonds'), charms: this.q('.charms'), track: this.q('.track'), boss: this.q('.bossbar'), hold: this.q('.hold'), speeds: this.q('.speeds'), tonight: this.q('.tonight'), embers: this.q('.embers'), orb: this.q('.orb'), piles: this.root.querySelectorAll('.piles b'), hand: this.q('.hand'), ready: this.q('.ready'), power: this.q('.power'), fuse: this.q('.fuse'), coach: this.q('.coach'), pick: this.q('.pick'), feed: this.q('.feed'), dragged: this.q('.dragged'), turnit: this.q('.turnit') };
+  private e = { bar: this.q('.fire .bar i'), num: this.q('.fire .bar span'), hearth: this.q('.fire'), coins: this.q('.coins'), folk: this.q('.many'), mate: this.q('.mate'), bonds: this.q('.bonds'), charms: this.q('.charms'), track: this.q('.track'), boss: this.q('.bossbar'), hold: this.q('.hold'), speeds: this.q('.speeds'), tonight: this.q('.tonight'), embers: this.q('.embers'), orb: this.q('.orb'), piles: this.root.querySelectorAll('.piles b'), hand: this.q('.hand'), ready: this.q('.ready'), power: this.q('.power'), fuse: this.q('.fuse'), coach: this.q('.coach'), pick: this.q('.pick'), feed: this.q('.feed'), dragged: this.q('.dragged'), turnit: this.q('.turnit') };
   private cards = new Map<number, { el: HTMLElement; face: string }>(); private stuck = { key: '', no: new Map<number, string>() }; private floats = 0;
 
   /** Forget the last run. */
   reset() { for (const c of this.cards.values()) c.el.remove(); this.cards.clear(); this.stuck.key = ''; this.e.feed.innerHTML = ''; }
 
-  update(w: World, view: View, table: Table, o: { speed: number; hold: boolean; tip: string }) {
-    const e = this.e, s = w.sides[0], p = w.seats[0], day = w.phase === 'day', night = w.phase === 'night', busy = w.phase === 'dawn' || w.phase === 'over', left = s.coming.length + s.bodies.filter((b) => b.foe).length;
+  update(w: World, view: View, table: Table, o: { speed: number; hold: boolean; tip: string; with: Together | null }) {
+    const e = this.e, s = mySide(w), p = myself(w), day = w.phase === 'day', night = w.phase === 'night', busy = w.phase === 'dawn' || w.phase === 'over', left = s.coming.length + s.bodies.filter((b) => b.foe).length;
     this.root.classList.toggle('night', night); this.root.classList.toggle('busy', busy);
     e.bar.style.transform = `scaleX(${Math.max(0, s.hearth / s.hearthMax)})`; put(e.num, `${Math.max(0, Math.ceil(s.hearth))} / ${s.hearthMax}`); e.hearth.classList.toggle('low', s.hearth < s.hearthMax * 0.34);
-    put(e.coins, String(p.coins)); const limit = limitOf(w, 0), out = folkOut(w, 0); put(e.folk, `${out}/${limit}`); e.folk.parentElement!.classList.toggle('full', out >= limit);
+    put(e.coins, String(p.coins)); const limit = limitOf(w, mySeat()), out = folkOut(w, mySeat()); put(e.folk, `${out}/${limit}`); e.folk.parentElement!.classList.toggle('full', out >= limit);
+    const f = myFriend(w), waits = !!(o.with?.away || o.with?.late) && night; e.mate.hidden = !f;
+    if (f) { put(e.mate, `${wardenPic(f.warden)}<span><b>${esc(friendName(w))}</b><small>${o.with?.gone ? 'A bot plays their hand' : o.with?.away ? 'Looking elsewhere' : o.with?.late ? 'Slow connection' : day && f.ready ? 'Ready' : `${f.hand.length} card${f.hand.length === 1 ? '' : 's'}, ${f.embers} ember${f.embers === 1 ? '' : 's'}`}</small></span>`); e.mate.classList.toggle('ready-mate', day && f.ready); e.mate.classList.toggle('off', !!(o.with?.gone || o.with?.away || o.with?.late)); }
     const n = countTags(s); put(e.bonds, TAGS.filter((t) => n[t]).sort((a, b) => s.bonds[b] - s.bonds[a] || n[b] - n[a]).map((t) => `<span class="bond ${t} on${s.bonds[t]}" data-tip="bond:${t}"><i></i>${BONDS[t].name}<b>${n[t]}/${BONDS[t].need[s.bonds[t] ? 1 : 0]}</b></span>`).join(''));
     put(e.charms, s.charms.map((k) => `<span data-tip="charm:${k}">${pic('icon', k)}</span>`).join(''));
-    put(e.track, `<b class="disp">${o.hold && night ? 'Paused, night' : night || (w.phase === 'over' && !w.won) ? 'Night' : busy ? 'Dawn after night' : 'Day'} ${w.night}</b><div>${Array.from({ length: NIGHTS }, (_, i) => { const d = i + 1; return `<i class="${d < w.night || (d === w.night && busy) ? 'past' : d === w.night ? 'now' : ''}${bossNight(d) ? ' boss' : ''}">${bossNight(d) ? sign('boss') : ''}</i>`; }).join('')}</div>`);
-    e.speeds.hidden = !night; e.speeds.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', o.speed === i + 1)); e.hold.hidden = !night; put(e.hold, sign(o.hold ? 'play' : 'pause')); this.root.classList.toggle('held', o.hold && night);
+    put(e.track, `<b class="disp">${waits ? 'Waiting, night' : o.hold && night ? 'Paused, night' : night || (w.phase === 'over' && !w.won) ? 'Night' : busy ? 'Dawn after night' : 'Day'} ${w.night}</b><div>${Array.from({ length: NIGHTS }, (_, i) => { const d = i + 1; return `<i class="${d < w.night || (d === w.night && busy) ? 'past' : d === w.night ? 'now' : ''}${bossNight(d) ? ' boss' : ''}">${bossNight(d) ? sign('boss') : ''}</i>`; }).join('')}</div>`);
+    e.speeds.hidden = !night; e.speeds.querySelectorAll('button').forEach((b, i) => { b.classList.toggle('on', (o.with?.speed ?? o.speed) === i + 1); b.classList.toggle('wish', !!o.with && o.with.speed !== o.speed && o.speed === i + 1); }); e.hold.hidden = !night; put(e.hold, sign(o.hold ? 'play' : 'pause')); this.root.classList.toggle('held', o.hold && night);
 
     // What is coming, by day, and how much of it is left, by night.
     const t = s.threat, land = landOf(t.land), roads = roadsOf(t);
@@ -59,9 +65,11 @@ export class Hud {
 
     // Embers fill up as the next one comes in.
     put(e.orb, `<b>${p.embers}</b>`); e.embers.style.setProperty('--in', night ? String(Math.min(1, p.trickle / 11)) : '0'); put(e.piles[0], String(p.draw.length)); put(e.piles[1], String(p.discard.length));
-    this.hand(w, table);
+    this.hand(w, table, o.with);
 
-    e.ready.hidden = !day; if (day) put(e.ready, `<span>Light the night</span><small>${p.embers ? `${p.embers} ember${p.embers > 1 ? 's' : ''} kept for later` : 'Space'}</small>`); e.ready.classList.toggle('calm', day && p.embers > 0 && [...this.stuck.no.values()].some((v) => !v));
+    e.ready.hidden = !day; e.ready.classList.toggle('waiting', !!f && p.ready);
+    if (day) put(e.ready, f && p.ready ? `<span>Waiting</span><small>for ${esc(friendName(w))}. Click to change something.</small>` : `<span>${f ? 'Ready' : 'Light the night'}</span><small>${f?.ready ? `${esc(friendName(w))} is ready` : p.embers ? `${p.embers} ember${p.embers > 1 ? 's' : ''} kept for later` : 'Space'}</small>`);
+    e.ready.classList.toggle('calm', day && ((!!f && p.ready) || (p.embers > 0 && [...this.stuck.no.values()].some((v) => !v))));
     const q = wardenOf(p.warden); e.power.hidden = !night; if (night) { put(e.power, `${wardenPic(q.k)}<span>${q.power.name}<small>${p.usedPower ? 'Used tonight' : 'F'}</small></span>`); e.power.dataset.tip = `warden:${q.k}`; (e.power as HTMLButtonElement).disabled = p.usedPower || s.done; }
     e.fuse.hidden = !(night && pairOf(s));
     e.coach.hidden = !o.tip || busy; if (o.tip) put(e.coach.firstElementChild!, o.tip); e.turnit.hidden = !(table.touch && table.turns());
@@ -72,13 +80,13 @@ export class Hud {
   }
 
   /** The cards in hand. Each keeps its own element, so they can slide about instead of jumping. */
-  private hand(w: World, table: Table) {
-    const p = w.seats[0], s = w.sides[0], hand = w.phase === 'dawn' || w.phase === 'over' ? [] : p.hand, key = `${w.phase}.${s.done}.${p.embers}.${p.firstCall}.${s.fallen.length}.${s.hearth < s.hearthMax}.${hand.map((c) => c.id).join()}.${s.placed.map((q) => `${q.card.id}/${q.hex}/${q.card.r}`).join()}`;
+  private hand(w: World, table: Table, both: Together | null) {
+    const p = myself(w), s = mySide(w), hand = w.phase === 'dawn' || w.phase === 'over' ? [] : both ? p.hand.filter((c) => !both.pending(c.id)) : p.hand, key = `${w.phase}.${s.done}.${p.embers}.${p.firstCall}.${s.fallen.length}.${s.hearth < s.hearthMax}.${hand.map((c) => c.id).join()}.${s.placed.map((q) => `${q.card.id}/${q.hex}/${q.card.r}`).join()}`;
     if (key !== this.stuck.key) { this.stuck = { key, no: new Map(hand.map((c) => [c.id, useless(w, c)])) }; }
     for (const [id, c] of this.cards) if (!hand.some((o) => o.id === id)) { this.cards.delete(id); c.el.classList.add('leave'); setTimeout(() => c.el.remove(), 220); }
     const box = this.e.hand, wide = box.clientWidth, em = parseFloat(getComputedStyle(document.documentElement).fontSize), size = em * 8.6, step = hand.length > 1 ? Math.min(size + em * 0.4, (wide - size) / (hand.length - 1)) : 0, from = (wide - size - step * (hand.length - 1)) / 2;
     hand.forEach((c, i) => {
-      const cost = costOf(w, 0, c.k), face = `${c.k}.${c.r}.${cost}`; let o = this.cards.get(c.id);
+      const cost = costOf(w, mySeat(), c.k), face = `${c.k}.${c.r}.${cost}`; let o = this.cards.get(c.id);
       if (!o || o.face !== face) { const el = make(cardFace(c.k, c.r, { cost, attrs: `data-card="${c.id}"`, foot: `<kbd>${i + 1}</kbd>` })); if (o) o.el.replaceWith(el); else { el.classList.add('come'); el.style.animationDelay = `${i * 0.05}s`; box.append(el); } o = { el, face }; this.cards.set(c.id, o); }
       const mid = i - (hand.length - 1) / 2, held = table.held?.card.id === c.id; o.el.style.setProperty('--x', `${from + step * i}px`); o.el.style.setProperty('--y', `${Math.abs(mid) * Math.abs(mid) * 0.12}rem`); o.el.style.setProperty('--a', `${mid * 1.6}deg`); o.el.style.zIndex = String(i + 1);
       o.el.classList.toggle('dull', !!this.stuck.no.get(c.id)); o.el.classList.toggle('held', held); const key = o.el.querySelector('kbd')!; if (key.textContent !== String(i + 1)) key.textContent = String(i + 1);
@@ -88,7 +96,7 @@ export class Hud {
   }
 
   shout(big: string, small = '', cls = '') { const el = make(`<div class="shout ${cls}">${big}${small ? `<small>${small}</small>` : ''}</div>`); this.e.feed.querySelectorAll('.shout').forEach((o) => o.remove()); this.e.feed.append(el); setTimeout(() => el.remove(), 2300); }
-  toast(text: string) { this.e.feed.querySelectorAll('.toast').forEach((o) => o.remove()); const el = make(`<div class="toast">${text}</div>`); this.e.feed.append(el); setTimeout(() => el.remove(), 1700); }
+  toast(text: string) { this.e.feed.querySelectorAll('.toast').forEach((o) => o.remove()); const el = make(`<div class="toast">${esc(text)}</div>`), ms = Math.max(1700, text.length * 60); el.style.animationDuration = `${ms}ms`; this.e.feed.append(el); setTimeout(() => el.remove(), ms); }
   /** A number that drifts up from where it happened. */
   float(view: View, x: number, y: number, z: number, text: string, cls: string) { const at = view.screen(x, y, z); if (!at || this.floats > 14) return; const el = make(`<div class="float ${cls}" style="left:${at.x + (Math.random() - 0.5) * 24}px;top:${at.y}px">${text}</div>`); this.floats++; this.e.feed.append(el); setTimeout(() => { el.remove(); this.floats--; }, 900); }
 
@@ -99,7 +107,7 @@ export class Hud {
       case 'heal': if (e.n >= 18) this.float(view, e.x, 2.4, e.z, `+${Math.round(e.n)}`, 'good'); break;
       case 'coin': if (e.n >= 1 && (e.x || e.z)) this.float(view, e.x, 1.6, e.z, `+${Math.round(e.n)}`, 'coin'); break;
       case 'fall': this.float(view, e.x, 2, e.z, `${nameOf(e.s)} falls`, 'bad'); break;
-      case 'dusk': { const t = w.sides[0].threat; this.shout(`Night ${w.night}`, t.boss ? `${FOES[t.boss].name} is coming` : TWISTS[t.twist].name || landOf(t.land).name); break; }
+      case 'dusk': { const t = mySide(w).threat; this.shout(`Night ${w.night}`, t.boss ? `${FOES[t.boss].name} is coming` : TWISTS[t.twist].name || landOf(t.land).name); break; }
       case 'boss': this.shout(FOES[e.s].name, FOES[e.s].about, 'hot'); break;
       case 'bossDown': this.shout('It is down', `${FOES[e.s]?.name ?? 'The boss'} will not be back`); break;
       case 'late': this.shout('The dark thickens', 'Everything in it is faster now', 'hot'); break;

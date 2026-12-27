@@ -70,7 +70,7 @@ export class View {
     const add = (name: string, g: Geo, m: ReturnType<typeof flat>, max: number, order: number) => { this.stamps[name] = new Stamp(s, name, g, m, max, order); };
     add('ok', hex(0.92), paint(0.45, 1, 0.55, 0.22), 127, 1); add('chosen', hex(0.96), paint(1, 0.82, 0.25, 0.34), 32, 2); add('bad', hex(0.96), paint(1, 0.25, 0.2, 0.38), 8, 2); add('hover', edge, paint(1, 1, 1, 0.8), 4, 3);
     add('way', arrow(), paint(1, 0.36, 0.2, 0.92), 260, 4); add('shadow', disc(0.6), flat(s, 0.03, 0.03, 0.1, 0.34, true), 260, 5);
-    add('mine', band(0.56, 0.72, 18), paint(0.31, 0.9, 0.86, 0.85), 60, 6); add('foe', band(0.56, 0.7, 18), paint(1, 0.3, 0.25, 0.7), 200, 6); add('big', band(0.54, 0.76, 20), paint(1, 0.75, 0.15, 0.95), 20, 6);
+    add('mine', band(0.56, 0.72, 18), paint(0.31, 0.9, 0.86, 0.85), 60, 6); add('pal', band(0.56, 0.72, 18), paint(0.74, 0.56, 1, 0.95), 60, 6); add('foe', band(0.56, 0.7, 18), paint(1, 0.3, 0.25, 0.7), 200, 6); add('big', band(0.54, 0.76, 20), paint(1, 0.75, 0.15, 0.95), 20, 6);
     add('reach', band(0.98, 1, 56), paint(1, 1, 1, 0.6), 6, 7); add('reachBad', band(0.94, 1, 56), paint(1, 0.35, 0.25, 0.85), 4, 7); add('area', disc(1), paint(1, 0.55, 0.15, 0.24), 8, 1); add('reachFill', disc(1), paint(1, 1, 1, 0.09), 3, 0);
     add('warn', disc(1), paint(1, 0.12, 0.08, 0.3), 40, 7); add('warnFill', disc(1), paint(1, 0.3, 0.1, 0.42), 40, 8);
     add('mud', disc(1), paint(0.35, 0.5, 0.12, 0.42), 20, 6); add('chill', disc(1), paint(0.6, 0.9, 1, 0.3), 12, 6); add('holy', disc(1), paint(1, 0.9, 0.45, 0.42), 12, 6); add('hush', disc(1), paint(0.45, 0.75, 0.3, 0.28), 12, 6); add('heat', disc(1), paint(1, 0.42, 0.1, 0.2), 24, 1); add('calm', disc(1), paint(1, 0.86, 0.4, 0.12), 24, 1);
@@ -166,6 +166,8 @@ export class View {
   private land(x: number, z: number) { this.drops.push({ x, z }); }
   private drops: { x: number; z: number }[] = [];
 
+  /** The seat whose folk belong to a friend, and get rings of their own, or -2 for nobody. */
+  pal = -2;
   /** `glide` is how far we are between one step of the night and the next, from 0 to 1. */
   render(w: World, side: number, glide: number, dt: number) {
     const s = w.sides[side], land = landOf(s.threat.land), key = `${w.seed}.${land.k}`; this.time += dt; this.frame++;
@@ -205,7 +207,7 @@ export class View {
     const st = this.stamps, night = w.phase === 'night', yaw = this.cam.yaw, pitch = this.cam.pitch;
     for (const b of s.bodies) {
       if (!lookOf(b.k, b.foe)) continue;
-      const f = this.figure(b), gx = b.px + (b.x - b.px) * glide, gz = b.pz + (b.z - b.pz) * glide, k = 1 - Math.exp(-dt * (night ? 30 : 14)), ox = f.x, oz = f.z;
+      const f = this.figure(b), gx = b.px + (b.x - b.px) * glide, gz = b.pz + (b.z - b.pz) * glide, k = dt > 0 || Math.abs(gx - f.x) + Math.abs(gz - f.z) < 1 ? 1 - Math.exp(-dt * (night ? 30 : 14)) : 1, ox = f.x, oz = f.z;
       f.x += (gx - f.x) * k; f.z += (gz - f.z) * k; if (f.leap) { f.leap.t += dt / 0.24; if (f.leap.t >= 1) f.leap = null; }
       const speed = dt > 0 ? Math.min(8, Math.hypot(f.x - ox, f.z - oz) / dt) : 0; f.phase += speed * dt * 2.6 / Math.sqrt(f.size);
       const want = Math.atan2(b.fx, b.fz), face = night || b.foe ? want : yaw + Math.PI; f.yaw += Math.atan2(Math.sin(face - f.yaw), Math.cos(face - f.yaw)) * Math.min(1, dt * 12);
@@ -222,7 +224,7 @@ export class View {
       f.rig.tone(f.hit > 0 ? (b.boss ? 0.28 : 0.7) : b.ward > 0 && night ? 0.1 + Math.sin(this.time * 4) * 0.04 : 0, b.slowT > 0 && b.foe ? 0.4 : b.slowT > 0 ? 0.3 : 0, b.burnT > 0 ? 0.25 + Math.sin(this.time * 14) * 0.12 : 0, calm);
       if (b.burnT > 0 && Math.random() < dt * 8) this.fx.puff('fire', x, 1, z, 0.22, 3); if (b.hasteT > 0 && Math.random() < dt * 5) this.fx.puff('hot', x, 0.4, z, 0.16, 3);
       if (b.stunT > 0 && night) for (let i = 0; i < 3; i++) { const a = this.time * 5 + i * 2.1; st.star.add(x + Math.sin(a) * 0.5, f.tall + 0.2 + drop, z + Math.cos(a) * 0.5, 1); }
-      const wide = b.boss ? f.size * 0.62 : b.foe ? 0.75 + FOES[b.k].wide * 0.7 : 1; st.shadow.add(x, drop + 0.05, z, wide * (1 - air * 0.12)); (b.elite || b.boss ? st.big : mine ? st.mine : st.foe).add(x, drop + 0.06, z, wide);
+      const wide = b.boss ? f.size * 0.62 : b.foe ? 0.75 + FOES[b.k].wide * 0.7 : 1; st.shadow.add(x, drop + 0.05, z, wide * (1 - air * 0.12)); (b.elite || b.boss ? st.big : !mine ? st.foe : b.seat === this.pal ? st.pal : st.mine).add(x, drop + 0.06, z, wide);
       // Health, once there is something to say about it, and stars for rank.
       const top = f.tall + 0.35 + f.y + air, ux = Math.sin(yaw) * Math.sin(pitch), uy = Math.cos(pitch), uz = Math.cos(yaw) * Math.sin(pitch), rx = Math.cos(yaw), rz = -Math.sin(yaw), len = b.elite ? 1.8 : b.foe ? 0.9 + FOES[b.k].wide * 0.6 : 1.25, high = 0.19;
       const bar = (stamp: Stamp, from: number, to: number, h = high, up = 0) => { const m = (from + to) / 2 - 0.5; stamp.face(x + rx * m * len + ux * up, top + uy * up, z + rz * m * len + uz * up, (to - from) * len, h, yaw, pitch); };

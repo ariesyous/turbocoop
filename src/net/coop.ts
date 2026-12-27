@@ -15,7 +15,9 @@ export interface Pipe { send(text: string): void }
 /** What each player brings to the table. */
 export interface Player { name: string; warden: string; /** How many of the locked cards they have opened. */ pool: number }
 export type Msg =
-  | { k: 'hi'; v: string; p: Player }
+  | { k: 'hi'; v: string; p: Player; /** How far they got with a run already begun. */ far?: Far }
+  | { k: 'want' }
+  | { k: 'mine'; world: World }
   | { k: 'me'; p: Player }
   | { k: 'no'; why: string }
   | { k: 'room'; p: Player; hard: number }
@@ -30,6 +32,11 @@ export type Msg =
   | { k: 'pace'; speed: number; hold: boolean }
   | { k: 'away'; on: boolean }
   | { k: 'bye' };
+
+export interface Far { seed: number; night: number; tick: number }
+export const farOf = (w: World): Far => ({ seed: w.seed, night: w.night, tick: w.tick });
+/** Whether somebody got further than this with the same run. */
+export const further = (f: Partial<Far> | undefined, w: World) => !!f && f.seed === w.seed && Number.isInteger(f.night) && Number.isInteger(f.tick) && (f.night! > w.night || (f.night === w.night && f.tick! > w.tick));
 
 /** Steps sent at a time, and how often a fingerprint goes with them. */
 const BATCH = 2, CHECK = 60;
@@ -56,9 +63,12 @@ export interface Link {
   /** How fast the night goes for both, and whether it is standing still. */
   speed: number; hold: boolean;
   /** The friend has their page in the background, or is gone and has a bot looking after their hand. */
-  away: boolean; gone: boolean;
+  away: boolean; gone: boolean; /** Nothing has come through for a while, though it should have. */ readonly late: boolean;
   /** Do something, or ask the host to. */
   ask(o: Command): void;
+  /** Whether a card has been played, but the host has not said so yet. */
+  pending(card: number): boolean;
+  onNope: (why: string) => void;
   wish(speed: number): void; pause(on: boolean): void; look(on: boolean): void;
   hear(text: string): void;
   /** Let time go by. Calls `each` after everything that changes the world, and says how far it is towards the next step. */
@@ -66,7 +76,7 @@ export interface Link {
 }
 
 export class Host implements Link {
-  readonly friend: number; hold = false; away = false; gone = false;
+  readonly friend: number; hold = false; away = false; gone = false; readonly late = false;
   private mine = 1; private theirs = 1; private steps = 0; private sent = 0; private acc = 0; private think = 0; private pipe: Pipe | null = null;
   onNope: (why: string) => void = () => {};
   constructor(public world: World, readonly me = 0) { this.friend = 1 - me; }
@@ -102,6 +112,7 @@ export class Host implements Link {
   private apply(seat: number, o: Command): boolean { if (!act(this.world, seat, o)) return false; this.flush([[seat, o]]); return true; }
 
   ask(o: Command) { this.queue.push([this.me, o]); }
+  pending(card: number) { return this.queue.some(([seat, o]) => seat === this.me && o.c === 'play' && o.card === card); }
   wish(n: number) { this.mine = n; this.pace(); }
   pause(on: boolean) { this.hold = on; this.pace(); }
   look(on: boolean) { this.say({ k: 'away', on: !on }); }
@@ -116,7 +127,8 @@ export class Host implements Link {
       if (this.gone && (this.think -= dt) <= 0) { this.think = 0.6; const o = botMove(w, this.friend); if (o && this.apply(this.friend, o)) each(false); }
       return 1;
     }
-    if (this.hold) return Math.min(1, this.acc / TICK);
+    // Nobody should come back from another window to a fire that went out.
+    if (this.hold || this.away) return Math.min(1, this.acc / TICK);
     this.acc = Math.min(this.acc + dt * this.speed, TICK * 8);
     while (this.acc >= TICK && w.phase === 'night') {
       this.acc -= TICK; step(w); this.steps++; if (this.steps >= BATCH * this.speed || w.phase !== 'night') this.flush();
@@ -134,7 +146,7 @@ export class Guest implements Link {
   readonly friend: number; speed: number; hold: boolean; away = false; gone = false;
   /** How often the whole world had to be sent again, for the tests. */
   syncs = 0;
-  private list: { n: number; o?: [number, Command][]; h?: number }[] = []; private acc = 0; private dry = 0; private asked: Command[] = []; private fresh = false; private broken = false;
+  private list: { n: number; o?: [number, Command][]; h?: number }[] = []; private acc = 0; private dry = 0; private asked: Command[] = []; private fresh = false; private broken = false; private lull = 0;
   onNope: (why: string) => void = () => {};
   constructor(private pipe: Pipe, public world: World, readonly me: number, speed: number, hold: boolean) { this.friend = 1 - me; this.speed = whole(speed, 1, 3, 1); this.hold = !!hold; }
 
@@ -147,6 +159,7 @@ export class Guest implements Link {
     else if (m.k === 'nope') { this.asked.shift(); this.onNope(typeof m.why === 'string' ? m.why : ''); }
     else if (m.k === 'away') this.away = !!m.on;
   }
+  get late() { return this.lull > 1.5; }
   /** Whether the host has yet to answer something that should only happen once. */
   get busy() { return this.asked.some((o) => ONCE.has(o.c)); }
   ask(o: Command) {
@@ -154,6 +167,7 @@ export class Guest implements Link {
     if ('card' in o && this.asked.some((q) => 'card' in q && q.card === o.card)) return;
     this.asked.push(o); this.say({ k: 'do', o });
   }
+  pending(card: number) { return this.asked.some((o) => o.c === 'play' && o.card === card); }
   wish(n: number) { this.say({ k: 'speed', n }); }
   pause(on: boolean) { this.say({ k: 'hold', on }); }
   look(on: boolean) { this.say({ k: 'away', on: !on }); }
@@ -161,7 +175,7 @@ export class Guest implements Link {
   private get behind() { let n = 0; for (const q of this.list) n += q.n; return n; }
 
   run(dt: number, each: (quiet: boolean) => void): number {
-    const w = this.world, late = this.behind, rush = late > 100; if (this.fresh) { this.fresh = false; each(true); }
+    const w = this.world, late = this.behind, rush = late > 100; this.lull = w.phase === 'night' && !late && !this.hold && !this.away ? this.lull + dt : 0; if (this.fresh) { this.fresh = false; each(true); }
     // Falling behind by a little is made up by going a little faster, and by a lot by skipping ahead.
     this.acc += rush ? Math.min(late, 400) * TICK : dt * this.speed * (late > 14 * this.speed ? 1.3 : 1);
     // When the line runs dry, wait for a few steps at once: one short pause is easier on the eye than many.
