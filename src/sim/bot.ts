@@ -78,7 +78,7 @@ function day(w: World, seat: number): Command | null {
     const same = s.placed.find((q) => matching(w, seat, c, q.hex) === q);
     if (same) { offer(def.sort === 'folk' ? 70 + power(c) : 34, { c: 'play', card: c.id, hex: same.hex }); continue; }
     if (def.sort === 'folk') {
-      if (room > 0) { const at = posts(s, seat, [...folkCards(s, seat), c]).get(c.id); if (at) offer(50 + power(c), { c: 'play', card: c.id, hex: at }); continue; }
+      if (room > 0) { const at = posts(s, seat, [...folkCards(s, seat), c]).get(c.id); if (at && !s.placed.some((q) => q.hexes.includes(at))) offer(50 + power(c), { c: 'play', card: c.id, hex: at }); continue; }
       const weak = folkCards(s, seat).sort((a, b) => power(a) - power(b))[0]; if (weak && power(weak) < power(c) * 0.72) offer(48 + power(c), { c: 'take', card: weak.id });
       continue;
     }

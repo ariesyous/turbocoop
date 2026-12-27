@@ -6,7 +6,7 @@ import { FOES } from '../sim/foes';
 import { pairOf } from '../sim/guests';
 import { HEXES, ROADS } from '../sim/hex';
 import { landOf } from '../sim/lands';
-import { costOf } from '../sim/orders';
+import { costOf, matching } from '../sim/orders';
 import { bossNight, countOf, roadsOf, TWISTS } from '../sim/threats';
 import { type Ev, NIGHTS, TAGS, type Threat, type World } from '../sim/types';
 import { folkOut, limitOf } from '../sim/world';
@@ -31,14 +31,14 @@ export class Hud {
     <div class="corner"><div class="speeds">${[1, 2, 3].map((n) => `<button class="round" data-do="speed:${n}" aria-label="Speed ${n}">${n}×</button>`).join('')}</div><button class="round hold" data-do="hold" aria-label="Pause"></button><button class="round" data-do="menu" aria-label="Menu">${sign('menu')}</button></div>
     <div class="tonight panel"></div>
     <div class="embers" data-tip="say:Embers:What cards cost. You get a fresh handful every day. What is left over can be spent at night, and one more comes in every 11 seconds."><div class="orb"><b></b></div></div>
-    <div class="piles"><button data-do="pile:draw" data-tip="say:Draw pile:Tomorrow’s cards come from here. Click to look."><b></b><small>Draw</small></button><button data-do="pile:discard" data-tip="say:Discard pile:Shuffled back in when the draw pile runs out. Click to look."><b></b><small>Discard</small></button></div>
-    <div class="hand"></div>
+    <div class="piles"><button data-do="pile:draw" data-tip="say:Draw pile:Tomorrow’s cards come from here. Click to look."><b></b><small>Draw</small></button><button data-do="pile:discard" data-tip="say:Discard pile:Where cards go once played, when you take them back, when folk fall, and at dawn if they are still in your hand. Shuffled back in when the draw pile runs out. Click to look."><b></b><small>Discard</small></button></div>
+    <div class="hand"></div><div class="bin" hidden>Drop here to take it back<small>The card goes to your discard pile</small></div>
     <div class="go"><button class="fuse btn" data-do="fuse" hidden>${pic('folk', 'freight')}<span>Fuse<small>G</small></span></button><button class="power btn" data-do="power" hidden></button><button class="ready btn" data-do="ready"></button></div>
     <div class="coach panel" hidden><p></p><button class="btn alt" data-do="gotit">Got it</button></div>
     <button class="turnit btn alt" data-do="turn" hidden>${sign('turn')} Turn</button>
     <div class="pick panel" hidden></div><div class="feed"></div><div class="dragged" hidden></div></div>`);
   private q = <T extends HTMLElement>(s: string) => this.root.querySelector<T>(s)!;
-  private e = { bar: this.q('.fire .bar i'), num: this.q('.fire .bar span'), hearth: this.q('.fire'), coins: this.q('.coins'), folk: this.q('.many'), mate: this.q('.mate'), bonds: this.q('.bonds'), charms: this.q('.charms'), track: this.q('.track'), boss: this.q('.bossbar'), hold: this.q('.hold'), speeds: this.q('.speeds'), tonight: this.q('.tonight'), embers: this.q('.embers'), orb: this.q('.orb'), piles: this.root.querySelectorAll('.piles b'), hand: this.q('.hand'), ready: this.q('.ready'), power: this.q('.power'), fuse: this.q('.fuse'), coach: this.q('.coach'), pick: this.q('.pick'), feed: this.q('.feed'), dragged: this.q('.dragged'), turnit: this.q('.turnit') };
+  private e = { bar: this.q('.fire .bar i'), num: this.q('.fire .bar span'), hearth: this.q('.fire'), coins: this.q('.coins'), folk: this.q('.many'), mate: this.q('.mate'), bonds: this.q('.bonds'), charms: this.q('.charms'), track: this.q('.track'), boss: this.q('.bossbar'), hold: this.q('.hold'), speeds: this.q('.speeds'), tonight: this.q('.tonight'), embers: this.q('.embers'), orb: this.q('.orb'), piles: this.root.querySelectorAll('.piles b'), hand: this.q('.hand'), bin: this.q('.bin'), ready: this.q('.ready'), power: this.q('.power'), fuse: this.q('.fuse'), coach: this.q('.coach'), pick: this.q('.pick'), feed: this.q('.feed'), dragged: this.q('.dragged'), turnit: this.q('.turnit') };
   private cards = new Map<number, { el: HTMLElement; face: string }>(); private stuck = { key: '', no: new Map<number, string>() }; private floats = 0;
 
   /** Forget the last run. */
@@ -74,9 +74,11 @@ export class Hud {
     e.fuse.hidden = !(night && pairOf(s));
     e.coach.hidden = !o.tip || busy; if (o.tip) put(e.coach.firstElementChild!, o.tip); e.turnit.hidden = !(table.touch && table.turns());
 
+    e.bin.hidden = !table.dragged; e.bin.classList.toggle('on', table.binned);
+
     // The one that was clicked on, with what can be done about it.
     const pl = day && table.picked ? s.placed.find((c) => c.card.id === table.picked) : undefined, at = pl && view.screen(HEXES[pl.hex].x, 2.4, HEXES[pl.hex].z); e.pick.hidden = !at;
-    if (pl && at) { put(e.pick, `<b>${nameOf(pl.card.k)}</b>${pl.card.r > 1 ? sign('star').repeat(pl.card.r) : ''}<button class="btn alt" data-do="take:${pl.card.id}" data-tip="say:Take back:The card goes to your discard pile, and its place is free again.">Take back</button>`); e.pick.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`; }
+    if (pl && at) { put(e.pick, `<b>${nameOf(pl.card.k)}${pl.card.r > 1 ? ` ${sign('star').repeat(pl.card.r)}` : ''}</b><button class="btn alt" data-do="take:${pl.card.id}">Take back <kbd>X</kbd></button><small>It goes to your discard pile. To swap, drop another card here.</small>`); e.pick.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`; }
   }
 
   /** The cards in hand. Each keeps its own element, so they can slide about instead of jumping. */
@@ -89,10 +91,11 @@ export class Hud {
       const cost = costOf(w, mySeat(), c.k), face = `${c.k}.${c.r}.${cost}`; let o = this.cards.get(c.id);
       if (!o || o.face !== face) { const el = make(cardFace(c.k, c.r, { cost, attrs: `data-card="${c.id}"`, foot: `<kbd>${i + 1}</kbd>` })); if (o) o.el.replaceWith(el); else { el.classList.add('come'); el.style.animationDelay = `${i * 0.05}s`; box.append(el); } o = { el, face }; this.cards.set(c.id, o); }
       const mid = i - (hand.length - 1) / 2, held = table.held?.card.id === c.id; o.el.style.setProperty('--x', `${from + step * i}px`); o.el.style.setProperty('--y', `${Math.abs(mid) * Math.abs(mid) * 0.12}rem`); o.el.style.setProperty('--a', `${mid * 1.6}deg`); o.el.style.zIndex = String(i + 1);
+      o.el.classList.toggle('match', w.phase === 'day' && s.placed.some((q) => matching(w, mySeat(), c, q.hex) === q));
       o.el.classList.toggle('dull', !!this.stuck.no.get(c.id)); o.el.classList.toggle('held', held); const key = o.el.querySelector('kbd')!; if (key.textContent !== String(i + 1)) key.textContent = String(i + 1);
     });
     // Out over the map the card shrinks away to a small label, so it does not hide what it is aimed at.
-    const h = table.held, over = table.y < table.floor; this.e.dragged.hidden = !h || !over || !table.over && h.on; if (h && over) { const def = byKind[h.card.k]; put(this.e.dragged, `<b>${def.name}</b><small>${def.call?.aim === 'none' ? (h.on ? 'Click to play' : 'Let go to play') : def.call ? '' : table.turns() ? (table.touch ? '' : 'R or wheel turns it') : ''}</small>`); this.e.dragged.style.transform = `translate(${table.x}px, ${table.y}px) translate(1.4rem, 1rem)`; }
+    const h = table.held, over = table.y < table.floor; this.e.dragged.hidden = !h || !over || !table.over && h.on; if (h && over) { const def = byKind[h.card.k]; put(this.e.dragged, `<b>${def.name}</b><small>${table.note ? table.note : def.call?.aim === 'none' ? (h.on ? 'Click to play' : 'Let go to play') : def.call ? '' : table.turns() ? (table.touch ? '' : 'R or wheel turns it') : ''}</small>`); this.e.dragged.style.transform = `translate(${table.x}px, ${table.y}px) translate(1.4rem, 1rem)`; }
   }
 
   shout(big: string, small = '', cls = '') { const el = make(`<div class="shout ${cls}">${big}${small ? `<small>${small}</small>` : ''}</div>`); this.e.feed.querySelectorAll('.shout').forEach((o) => o.remove()); this.e.feed.append(el); setTimeout(() => el.remove(), 2300); }

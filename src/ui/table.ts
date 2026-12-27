@@ -6,8 +6,9 @@ import { byKind } from '../sim/cards';
 import { FOES } from '../sim/foes';
 import { routes } from '../sim/ground';
 import { cover, GATES, HEXES, hexAt, NEXT } from '../sim/hex';
-import { can, matching, why } from '../sim/orders';
+import { can, matching, swaps, why } from '../sim/orders';
 import type { Body, Card, Command, Placed, Work, World } from '../sim/types';
+import { nameOf } from './bits';
 import { mySeat, mySide, myself } from './seat';
 
 export interface Host { w: World; view: View; act(o: Command): boolean; say(text: string): void; ui(k: 'lift' | 'drop' | 'no' | 'click'): void }
@@ -60,9 +61,16 @@ export class Table {
     const p = this.host.w.phase === 'day' ? this.placed() : undefined;
     if (p && p.seat === mySeat()) { press('folk'); this.lifting = p.card.id; } else press('pan');
   }
+  /** What letting go here would do to whoever stands there. */
+  note = '';
   /** Which placed card is being dragged across the map. */
   private lifting = 0;
-  get moving(): Placed | undefined { return this.press?.kind === 'folk' && this.press.moved ? this.side.placed.find((p) => p.card.id === this.lifting && byKind[p.card.k].sort === 'folk') : undefined; }
+  /** Something of ours that is being dragged, and whether it is over the discard pile, which here means anywhere below the map. */
+  get dragged(): Placed | undefined { return this.press?.kind === 'folk' && this.press.moved ? this.side.placed.find((p) => p.card.id === this.lifting) : undefined; }
+  get binned() { return !!this.dragged && this.y >= this.floor; }
+  /** The one of ours that was clicked on, or that the pointer is on. */
+  mine(): Placed | undefined { const p = this.side.placed.find((q) => q.card.id === this.picked) ?? this.placed(); return p?.seat === mySeat() ? p : undefined; }
+  get moving(): Placed | undefined { const p = this.dragged; return p && byKind[p.card.k].sort === 'folk' ? p : undefined; }
 
   private move(e: PointerEvent) {
     const f = this.fingers.get(e.pointerId); this.x = e.clientX; this.y = e.clientY; this.over = (e.target as Element)?.id === 'game'; const cam = this.host.view.cam;
@@ -77,7 +85,7 @@ export class Table {
     this.fingers.delete(e.pointerId); const p = this.press; if (!p || p.id !== e.pointerId) return; this.press = null; this.x = e.clientX; this.y = e.clientY;
     if (p.kind === 'card' && this.held) { if (!p.moved) { if (p.again) this.held = null; else this.held.on = true; } else if (this.y < this.floor) this.play(false); else { this.held = null; this.host.ui('drop'); } }
     else if (p.kind === 'play') { if (!p.moved || !this.touch) this.play(true); }
-    else if (p.kind === 'folk') { if (!p.moved) { this.picked = this.picked === this.lifting ? 0 : this.lifting; this.host.ui('click'); } else { const q = this.side.placed.find((c) => c.card.id === this.lifting), h = this.hex(); if (q && h >= 0 && h !== q.hex) this.host.act({ c: 'move', card: q.card.id, hex: h }); this.picked = 0; } }
+    else if (p.kind === 'folk') { if (!p.moved) { this.picked = this.picked === this.lifting ? 0 : this.lifting; this.host.ui('click'); } else { const q = this.side.placed.find((c) => c.card.id === this.lifting), h = this.hex(); if (q && this.y >= this.floor) this.host.act({ c: 'take', card: q.card.id }); else if (q && h >= 0 && h !== q.hex) this.host.act({ c: 'move', card: q.card.id, hex: h }); this.picked = 0; } }
     else if (p.kind === 'pan' && !p.moved) this.picked = 0;
   }
 
@@ -99,7 +107,8 @@ export class Table {
   private rot(h: number): number {
     const c = this.held?.card, shape = c && byKind[c.k].work?.shape; if (!c || !shape || shape === 'one' || h < 0) return 0; const known = this.cache.turnAt.get(h); if (known !== undefined) return known;
     const along = Math.max(0, NEXT[h].indexOf(this.side.flow[h])), first = shape === 'line' ? along + (HEXES[h].q * HEXES[h].r < 0 ? 1 : 2) : along, fits = (r: number) => can(this.host.w, mySeat(), { c: 'play', card: c.id, hex: h, rot: r }); let rot = (first + this.held!.turn) % 6;
-    if (!this.held!.turn) for (const d of [0, 1, 5, 2, 4, 3]) if (fits((first + d) % 6)) { rot = (first + d) % 6; break; }
+    // Turn it to fit beside what is there before pushing any of that out.
+    if (!this.held!.turn) { const ways = [0, 1, 5, 2, 4, 3].map((d) => (first + d) % 6).filter(fits); rot = ways.find((r) => !swaps(this.host.w, mySeat(), c, h, r).length) ?? ways[0] ?? rot; }
     this.cache.turnAt.set(h, rot); return rot;
   }
 
@@ -115,7 +124,7 @@ export class Table {
 
   /** Everything the map should show about what the player has in mind. */
   think() {
-    const { w, view } = this.host, s = this.side, h = noHints(), day = w.phase === 'day', c = this.held?.card, def = c && byKind[c.k], live = this.over || this.press?.kind === 'card', above = this.y < this.floor || this.press?.kind !== 'card', at = live && above ? this.hex() : -1; view.hints = h;
+    const { w, view } = this.host, s = this.side, h = noHints(), day = w.phase === 'day', c = this.held?.card, def = c && byKind[c.k], live = this.over || this.press?.kind === 'card', above = this.y < this.floor || this.press?.kind !== 'card', at = live && above ? this.hex() : -1; view.hints = h; this.note = '';
     if (c && !myself(w).hand.some((q) => q.id === c.id)) { this.held = null; return; }
     if (c && def && !(day || w.phase === 'night')) { this.held = null; return; }
     if (w.phase === 'dawn' || w.phase === 'over') return;
@@ -127,10 +136,12 @@ export class Table {
     let ghost: Work[] = [];
     if (c && def) {
       if (def.sort !== 'call') {
-        h.ok = this.cache.ok;
+        h.ok = this.cache.ok; if (day) h.chosen = s.placed.filter((p) => matching(w, mySeat(), c, p.hex) === p).flatMap((p) => p.hexes);
         if (at > 0) {
           const rot = this.rot(at), same = matching(w, mySeat(), c, at), good = can(w, mySeat(), { c: 'play', card: c.id, hex: at, rot }), hexes = def.sort === 'work' ? cover(def.work!.shape, at, rot) : [at]; h.hover = at;
-          if (same) h.chosen = same.hexes; else h.ghost = { k: c.k, hexes, hex: at, rot, good };
+          const out = same || !good ? [] : swaps(w, mySeat(), c, at, rot); if (out.length) { h.chosen = out.flatMap((p) => p.hexes); h.lifted = out[0].card.id; }
+          this.note = same ? 'Makes this one stronger' : out.length ? `Swaps out ${out.map((p) => nameOf(p.card.k) + (p.card.r > 1 ? ` rank ${p.card.r}` : '')).join(' and ')}` : '';
+          if (!same) h.ghost = { k: c.k, hexes, hex: at, rot, good };
           const r = view.reach(w, myself(w).side, c.k, at); if (r) h.ring = { x: HEXES[at].x, z: HEXES[at].z, r, c: 'plain' };
           if (good && !same && isWall(c.k)) ghost = hexes.map((hex) => ({ hex, hp: 1, k: c.k }) as Work);
         }
@@ -138,7 +149,8 @@ export class Table {
       else if (def.call!.aim === 'folk') { for (const b of s.bodies) if (!b.foe && b.card && day) h.ok.push(b.home); const b = live ? this.folk() : undefined; if (b) h.ring = { x: b.x, z: b.z, r: 1.1, c: 'good' }; }
     } else {
       const moving = this.moving;
-      if (moving) { h.lifted = moving.card.id; for (let i = 1; i < HEXES.length; i++) if (can(w, mySeat(), { c: 'move', card: moving.card.id, hex: i })) h.ok.push(i); if (at > 0) { h.hover = at; h.ghost = { k: moving.card.k, hexes: [at], hex: at, rot: 0, good: at === moving.hex || h.ok.includes(at) }; const r = view.reach(w, myself(w).side, moving.card.k, at); if (r) h.ring = { x: HEXES[at].x, z: HEXES[at].z, r, c: 'plain' }; } }
+      if (this.binned) h.lifted = this.lifting;
+      else if (moving) { h.lifted = moving.card.id; for (let i = 1; i < HEXES.length; i++) if (can(w, mySeat(), { c: 'move', card: moving.card.id, hex: i })) h.ok.push(i); if (at > 0) { h.hover = at; h.ghost = { k: moving.card.k, hexes: [at], hex: at, rot: 0, good: at === moving.hex || h.ok.includes(at) }; const r = view.reach(w, myself(w).side, moving.card.k, at); if (r) h.ring = { x: HEXES[at].x, z: HEXES[at].z, r, c: 'plain' }; } }
       else { const p = (this.picked && s.placed.find((q) => q.card.id === this.picked)) || (live && !this.press ? this.placed() : undefined); if (p) { const b = s.bodies.find((q) => q.card === p.card.id); if (day) h.chosen = p.hexes; const r = view.reach(w, myself(w).side, p.card.k, p.hex, b); if (r) h.ring = { x: b && !day ? b.x : HEXES[p.hex].x, z: b && !day ? b.z : HEXES[p.hex].z, r, c: 'plain' }; } else if (day && at > 0) h.hover = at; }
     }
     if (day) {

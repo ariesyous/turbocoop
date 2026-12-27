@@ -75,15 +75,17 @@ export class Screens {
       <div>${pic('folk', 'guard')}<p><b>By day,</b> spend embers to put folk and works on the map. There is no clock. The orange arrows are the way tonight’s monsters will walk.</p></div>
       <div>${pic('foe', 'wolf')}<p><b>By night,</b> everybody fights on their own. Each of your folk can only keep so many monsters busy ${sign('hold')}, and the rest walk on to the fire. You can still play calls, use your warden’s power, pause, and speed things up.</p></div>
       <div>${pic('icon', 'heal')}<p><b>The hearth</b> is what you are protecting. If it goes out, the run is over. Hold it for ${NIGHTS} nights and you win. Bosses come on nights 5, 10 and 15.</p></div>
-      <div>${pic('icon', 'forge')}<p><b>Stronger cards.</b> Play a card onto its match to raise its rank. Folk who fall go back to your discard pile, so you never lose a card.</p></div>
+      <div>${pic('icon', 'forge')}<p><b>Combining cards.</b> Drop a card onto the same card on the map to make it stronger, up to three stars. Folk who fall go back to your discard pile, so you never lose a card.</p></div>
+      <div>${pic('icon', 'card')}<p><b>Changing your mind.</b> By day, drop a card on one of your folk to swap them, or drag them down to your cards to take them back. To lose a card for good, part with it at the trader.</p></div>
       <div>${pic('icon', 'rally')}<p><b>Bonds.</b> Two or four different folk of the same kind out at once make each other better. See the list on the left.</p></div>
-      <div>${pic('icon', 'coins')}<p><b>Dawn.</b> Pick a card, spend coins with the trader, then choose what comes next. Harder nights pay better.</p></div></div>
-      <p class="keys">${kb('1')}–${kb('9')} pick up a card ${kb('R')} turn it ${kb('Space')} light the night, or pause ${kb('F')} power ${kb('G')} fuse ${kb('W')}${kb('A')}${kb('S')}${kb('D')} look around ${kb('Q')}${kb('E')} turn the map ${kb('Esc')} menu</p><div class="row">${btn('back', 'Got it')}</div></div>`);
+      <div>${pic('icon', 'coins')}<p><b>Dawn.</b> Pick a card, spend coins with the trader, then choose what comes next. Harder nights pay better.</p></div>
+      <div>${pic('folk', 'hedge')}<p><b>With a friend.</b> You each have a deck, and share the fire. Play a card onto your friend’s match and theirs gets stronger. The night starts when you are both ready.</p></div></div>
+      <p class="keys">${kb('1')}–${kb('9')} pick up a card ${kb('R')} turn it ${kb('X')} take one back ${kb('Space')} light the night, or pause ${kb('F')} power ${kb('G')} fuse ${kb('W')}${kb('A')}${kb('S')}${kb('D')} look around ${kb('Q')}${kb('E')} turn the map ${kb('Esc')} menu</p><div class="row">${btn('back', 'Got it')}</div></div>`);
   }
 
   pile(w: World, which: 'draw' | 'discard' | 'all') {
     const p = myself(w), list = [...(which === 'draw' ? p.draw : which === 'discard' ? p.discard : allCards(w, mySeat()))].sort(byName);
-    this.show('pile', `<div class="sheet panel wide"><h2>${which === 'draw' ? 'Draw pile' : which === 'discard' ? 'Discard pile' : 'All your cards'}</h2><div class="grid">${list.map((c) => cardFace(c.k, c.r)).join('') || '<p>Empty.</p>'}</div><div class="row">${btn('back', 'Close')}</div></div>`);
+    this.show('pile', `<div class="sheet panel wide"><h2>${which === 'draw' ? 'Draw pile' : which === 'discard' ? 'Discard pile' : 'All your cards'}</h2><div class="grid">${list.map((c) => cardFace(c.k, c.r)).join('') || '<p>Empty.</p>'}</div><div class="row">${btn('back', 'Close')}<small>${which === 'draw' ? 'In no particular order.' : 'To lose a card for good, part with it at the trader, who comes after every third night.'}</small></div></div>`);
   }
 
   /** Everything between one night and the next day. */

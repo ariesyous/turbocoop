@@ -20,6 +20,11 @@ export const costOf = (w: World, seat: number, k: string) => { const p = w.seats
 export function matching(w: World, seat: number, card: Card, hex: number): Placed | undefined {
   return w.sides[w.seats[seat].side].placed.find((p) => p.card.k === card.k && p.card.r < 3 && p.hexes.includes(hex) && canRank(card.k));
 }
+/** Which of a player's own placed cards would make way if this one went here: folk for folk, and works for works. Nothing if something else is in the way. */
+export function swaps(w: World, seat: number, card: Card, hex: number, rot = 0): Placed[] {
+  const def = byKind[card.k], s = w.sides[w.seats[seat].side], on = def.sort === 'work' ? cover(def.work!.shape, hex, rot) : [hex], there = s.placed.filter((p) => p.hexes.some((h) => on.includes(h)));
+  return def.sort !== 'call' && on.every((h) => h > 0 && !barred(s.ground[h])) && there.every((p) => p.seat === seat && p.card.k !== card.k && byKind[p.card.k].sort === def.sort) ? there : [];
+}
 const empty = (w: World, side: number, h: number) => h > 0 && !barred(w.sides[side].ground[h]) && !w.sides[side].placed.some((p) => p.hexes.includes(h));
 
 export function why(w: World, seat: number, o: Command): string {
@@ -43,11 +48,12 @@ export function why(w: World, seat: number, o: Command): string {
         return '';
       }
       if (!onMap(o.hex)) return 'Pick a place on the map.';
-      if (matching(w, seat, card, o.hex)) return '';
-      if (def.sort === 'folk') return !empty(w, p.side, o.hex) ? 'Something is in the way.' : folkOut(w, seat) >= limitOf(w, seat) ? 'No room for more folk. Play it on its match, or take someone off.' : '';
+      if (matching(w, seat, card, o.hex) || (whole(o.rot ?? 0, 0, 5) && swaps(w, seat, card, o.hex, o.rot).length)) return '';
+      if (canRank(card.k) && s.placed.some((q) => q.card.k === card.k && q.hexes.includes(o.hex))) return 'That one cannot get any stronger.';
+      if (def.sort === 'folk') return !empty(w, p.side, o.hex) ? 'Something is in the way.' : folkOut(w, seat) >= limitOf(w, seat) ? 'No room for more folk. Drop it on one of yours to swap them.' : '';
       return !whole(o.rot ?? 0, 0, 5) || !cover(def.work!.shape, o.hex, o.rot ?? 0).every((h) => empty(w, p.side, h)) ? 'It does not fit there.' : '';
     }
-    case 'move': { const q = s.placed.find((c) => c.card.id === o.card && c.seat === seat); if (!day) return 'Only by day.'; if (!q || byKind[q.card.k].sort !== 'folk') return 'Only folk can move.'; if (!onMap(o.hex) || o.hex === q.hex) return 'Pick another place.'; const there = s.placed.find((c) => c.hexes.includes(o.hex)); return empty(w, p.side, o.hex) || (there && there.seat === seat && byKind[there.card.k].sort === 'folk') ? '' : 'Something is in the way.'; }
+    case 'move': { const q = s.placed.find((c) => c.card.id === o.card && c.seat === seat); if (!day) return 'Only by day.'; if (!q || byKind[q.card.k].sort !== 'folk') return 'Only folk can move. Take it back and play it again.'; if (!onMap(o.hex) || o.hex === q.hex) return 'Pick another place.'; const there = s.placed.find((c) => c.hexes.includes(o.hex)); return empty(w, p.side, o.hex) || (there && there.seat === seat && byKind[there.card.k].sort === 'folk') ? '' : 'Something is in the way.'; }
     case 'take': return !day ? 'Only by day.' : s.placed.some((c) => c.card.id === o.card && c.seat === seat) ? '' : 'That is not on the map.';
     case 'ready': return day ? '' : 'Not now.';
     case 'power': return !night ? 'Only by night.' : p.usedPower ? 'Once a night.' : '';
@@ -85,7 +91,7 @@ export function act(w: World, seat: number, o: Command): boolean {
       if (def.sort === 'call') { if (!def.call!.once) p.discard.push(card); if (w.phase === 'night') p.firstCall = false; cast(ctxOf(w, side), seat, card, onMap(o.hex) ? o.hex : 0); break; }
       const same = matching(w, seat, card, o.hex), h = HEXES[o.hex];
       if (same) { same.card.r = Math.min(3, same.card.r + card.r); if (def.sort === 'folk') stand(w, s, same); emit(w, side, 'rank', h.x, h.z, same.card.r, card.k); }
-      else { const rot = o.rot ?? 0, q: Placed = { card, seat, hex: o.hex, rot, hexes: def.sort === 'work' ? cover(def.work!.shape, o.hex, rot) : [o.hex] }; s.placed.push(q); if (def.sort === 'folk') stand(w, s, q); emit(w, side, 'place', h.x, h.z, 0, card.k); }
+      else { for (const q of swaps(w, seat, card, o.hex, o.rot)) takeOff(w, side, q); const rot = o.rot ?? 0, q: Placed = { card, seat, hex: o.hex, rot, hexes: def.sort === 'work' ? cover(def.work!.shape, o.hex, rot) : [o.hex] }; s.placed.push(q); if (def.sort === 'folk') stand(w, s, q); emit(w, side, 'place', h.x, h.z, 0, card.k); }
       settle(w, s); break;
     }
     case 'move': {
@@ -93,7 +99,7 @@ export function act(w: World, seat: number, o: Command): boolean {
       for (const [a, h] of [[q, o.hex], [there, from]] as const) if (a) { a.hex = h; a.hexes = [h]; const b = s.bodies.find((c) => c.card === a.card.id)!; b.home = h; b.x = b.px = HEXES[h].x; b.z = b.pz = HEXES[h].z; }
       emit(w, side, 'move', HEXES[o.hex].x, HEXES[o.hex].z); settle(w, s); break;
     }
-    case 'take': { const q = s.placed.find((c) => c.card.id === o.card)!; lose(w, s, o.card); s.bodies = s.bodies.filter((b) => b.card !== o.card); s.works = s.works.filter((v) => v.card !== o.card); emit(w, side, 'pickup', HEXES[q.hex].x, HEXES[q.hex].z); settle(w, s); break; }
+    case 'take': takeOff(w, side, s.placed.find((c) => c.card.id === o.card)!); settle(w, s); break;
     case 'ready': p.ready = o.on ?? true; if (w.seats.every((q) => q.ready)) dusk(w); break;
     case 'power': {
       p.usedPower = true; const c = ctxOf(w, side);
@@ -120,5 +126,7 @@ export function act(w: World, seat: number, o: Command): boolean {
   }
   return true;
 }
+/** A card comes off the map by day, and goes to its owner's discard pile. */
+function takeOff(w: World, side: number, q: Placed) { const s = w.sides[side], id = q.card.id; lose(w, s, id); s.bodies = s.bodies.filter((b) => b.card !== id); s.works = s.works.filter((v) => v.card !== id); emit(w, side, 'pickup', HEXES[q.hex].x, HEXES[q.hex].z); }
 /** A card out on the map got better: show it. */
 function refresh(w: World, side: number, card: Card) { const s = w.sides[side], q = s.placed.find((c) => c.card.id === card.id); if (!q) return; if (byKind[card.k].sort === 'folk') stand(w, s, q); settle(w, s); }

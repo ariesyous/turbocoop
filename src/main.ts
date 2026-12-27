@@ -128,6 +128,7 @@ addEventListener('keydown', (e) => {
   if (!run || page || over) return; keys.add(e.code); if (e.repeat) return; const day = run.phase === 'day', night = run.phase === 'night', num = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
   if (num) { const n = Number(num[1]) - 1; if (day || night) { const c = myself(run).hand[n]; if (c) table.choose(c); } else if (!peek) document.querySelectorAll<HTMLButtonElement>('.offer > button, .threats > button')[n]?.click(); }
   else if (e.code === 'Space') { e.preventDefault(); (document.activeElement as HTMLElement)?.blur?.(); if (day) ready(); else if (night) pause(); }
+  else if (day && (e.code === 'KeyX' || e.code === 'Delete' || e.code === 'Backspace')) { const q = table.mine(); if (q && !table.held && command({ c: 'take', card: q.card.id })) table.picked = 0; }
   else if (e.code === 'KeyR') table.turn(e.shiftKey ? -1 : 1); else if (e.code === 'KeyF' && night) command({ c: 'power' }); else if (e.code === 'KeyG' && night) command({ c: 'fuse' }); else if (e.code === 'Home') view.cam.home(view.wide);
 });
 function look(dt: number) {
@@ -157,7 +158,7 @@ function advance(dt: number) {
     if (page) { if (page === 'menu') screens.menu(run, link ? party?.code ?? '' : ''); else if (page === 'really') screens.ask(link ? 'Give up? The nights you held still count, and your friend can go on without you.' : 'Give up? The nights you held still count.', 'Give up', 'reallygiveup'); else if (page === 'how') screens.how(); else if (page.startsWith('pile.')) screens.pile(run, page.slice(5) as 'draw'); }
     else if (run.phase === 'dawn' && (waitDawn -= dt) <= 0) screens.dawn(run, tally, sub, peek); else if (!over?.shown && screens.up) screens.hide();
     table.floor = innerHeight - parseFloat(getComputedStyle(document.documentElement).fontSize) * 9.5; table.think(); hud.update(run, view, table, { speed: settings.speed, hold: link?.hold ?? hold, tip: page ? '' : coach.say(run, dt), with: link });
-    tips.float(table.held || !table.over || page || run.phase === 'dawn' || run.phase === 'over' ? '' : about(run, table), table.x, table.y);
+    tips.float(table.held || table.picked || table.dragged || !table.over || page || run.phase === 'dawn' || run.phase === 'over' ? '' : about(run, table), table.x, table.y);
   } else if (page === 'how') screens.how(); else if (page === 'options') screens.options();
   view.render(w, 0, glide, w.phase === 'night' && still ? 0 : dt * (run && w.phase === 'night' ? Math.sqrt(speed) * (slow > 0 ? 0.4 : 1) : 1)); sound.update(run);
 }

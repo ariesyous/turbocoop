@@ -21,6 +21,7 @@ describe('two players around one hearth', () => {
     const all = [...a.draw, ...a.hand, ...b.draw, ...b.hand].map((c) => c.id); expect(new Set(all).size).toBe(all.length); expect([a.hand.length, b.hand.length]).toEqual([5, 5]);
     for (let i = 0; i < limitOf(w, 0); i++) put(w, 0, 'guard'); expect(why(w, 0, { c: 'play', card: give(w, 0, 'archer'), hex: free(w) })).toMatch(/No room/); put(w, 1, 'archer'); expect([folkOut(w, 0), folkOut(w, 1)]).toEqual([limitOf(w, 0), 1]);
   });
+  it('cannot swap out each other’s folk', () => { const w = pair(), { hex } = put(w, 1, 'guard'); expect(can(w, 0, { c: 'play', card: give(w, 0, 'archer'), hex })).toBe(false); expect(can(w, 1, { c: 'play', card: give(w, 1, 'archer'), hex })).toBe(true); });
   it('make bonds together, and can make each other’s folk stronger', () => {
     const w = pair(), g = put(w, 0, 'guard'); put(w, 1, 'knight'); expect(countTags(w.sides[0]).guard).toBe(2); expect(w.sides[0].bonds.guard).toBe(1);
     const gift = give(w, 1, 'guard'); expect(act(w, 1, { c: 'play', card: gift, hex: g.hex })).toBe(true); const p = w.sides[0].placed.find((q) => q.card.id === g.card)!; expect([p.card.r, p.seat]).toEqual([2, 0]);

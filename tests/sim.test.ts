@@ -88,6 +88,14 @@ describe('cards', () => {
       }
     }
   });
+  it('swap with one of the same sort, even when the village is full', () => {
+    const w = fresh(), hex = clear(w, 20), out = put(w, 'guard', hex), wall = put(w, 'palisade', 40); while (can(w, 0, { c: 'play', card: give(w, 'archer'), hex: clear(w) })) put(w, 'archer'); const n = w.sides[0].placed.length, card = give(w, 'healer'); w.seats[0].ready = true;
+    expect(why(w, 0, { c: 'play', card, hex: clear(w) })).toMatch(/No room/); expect(act(w, 0, { c: 'play', card, hex })).toBe(true); expect(w.sides[0].placed).toHaveLength(n); expect(w.sides[0].placed.find((p) => p.hexes.includes(hex))!.card.id).toBe(card); expect(w.sides[0].bodies.filter((b) => b.home === hex)).toHaveLength(1);
+    expect(w.seats[0].discard.map((c) => c.id)).toContain(out); expect(w.seats[0].ready).toBe(false);
+    // Folk do not push out walls, nor the other way round, and nobody makes way for their own kind.
+    const on = w.sides[0].placed.find((p) => p.card.id === wall)!.hexes[0]; expect(why(w, 0, { c: 'play', card: give(w, 'guard'), hex: on })).toMatch(/in the way/); expect(can(w, 0, { c: 'play', card: give(w, 'tower'), hex })).toBe(false); expect(can(w, 0, { c: 'play', card: give(w, 'tower'), hex: on })).toBe(true);
+    w.sides[0].placed.find((p) => p.card.id === card)!.card.r = 3; expect(why(w, 0, { c: 'play', card: give(w, 'healer'), hex })).toMatch(/any stronger/);
+  });
   it('say what they do, with no blanks left in', () => { for (const c of CARDS) for (const r of [1, 2, 3]) { expect(textOf(c.k, r)).not.toMatch(/[{}]/); expect(textOf(c.k, r).length).toBeGreaterThan(8); } expect(new Set(CARDS.map((c) => c.k)).size).toBe(CARDS.length); });
   it('have locked ones that exist, and enough open from the start', () => { for (const k of LOCKED) expect(byKind[k], k).toBeTruthy(); expect(openCards(0).length).toBe(CARDS.length - LOCKED.length); expect(openCards(0).filter((c) => c.rare === 0).length).toBeGreaterThan(12); });
   it('get stronger when played onto their match, up to rank 3', () => {
