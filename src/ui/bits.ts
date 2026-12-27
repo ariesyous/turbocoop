@@ -37,8 +37,17 @@ const LIST: { k: string; sort: Sort }[] = [
   ...Object.keys(FOES).map((k) => ({ k, sort: 'foe' as Sort })), ...ICON_KEYS.map((k) => ({ k, sort: 'icon' as Sort })),
 ];
 const PER = 12, ROWS = Math.ceil(LIST.length / PER), SPOT = new Map(LIST.map((o, i) => [`${o.sort}.${o.k}`, `${((i % PER) / (PER - 1)) * 100}% ${(Math.floor(i / PER) / (ROWS - 1)) * 100}%`]));
+const PX = 128;
+/** Whether anybody is missing from their picture. */
+function empty(sheet: HTMLCanvasElement) {
+  const all = sheet.getContext('2d')!.getImageData(0, 0, sheet.width, sheet.height).data;
+  return LIST.some((_, i) => { const x = (i % PER) * PX, y = Math.floor(i / PER) * PX; for (let q = 0; q < PX * PX; q++) if (all[((y + Math.floor(q / PX)) * sheet.width + x + (q % PX)) * 4 + 3]) return false; return true; });
+}
 export async function photograph(view: View) {
-  const sheet = view.portraits(LIST, 128, PER), blob = await new Promise<Blob | null>((r) => sheet.toBlob(r)); if (!blob) return;
+  let sheet = view.portraits(LIST, PX, PER);
+  // Should a model still not be ready, for whatever reason, take them again rather than leave a card without a face.
+  for (let n = 0; n < 12 && empty(sheet); n++) { await new Promise((r) => setTimeout(r, 100)); sheet = view.portraits(LIST, PX, PER); }
+  const blob = await new Promise<Blob | null>((r) => sheet.toBlob(r)); if (!blob) return;
   document.documentElement.style.setProperty('--sheet', `url(${URL.createObjectURL(blob)})`); document.documentElement.style.setProperty('--sheetsize', `${PER * 100}% ${ROWS * 100}%`);
 }
 export const pic = (sort: Sort, k: string, cls = '') => `<i class="pic ${cls}" style="background-position:${SPOT.get(`${sort}.${k}`) ?? '0 0'}"></i>`;

@@ -60,6 +60,9 @@ export class View {
 
   constructor(private canvas: HTMLCanvasElement, readonly high: boolean) {
     this.engine = new Engine(canvas, false, { stencil: true, powerPreference: high ? 'high-performance' : 'low-power' }, false);
+    // Graphics cards like to build shaders in the background, and until one is ready its meshes are silently left out.
+    // The card pictures are taken at once and only once, so the first of them came out empty. There are few shaders: wait for each.
+    this.engine.getCaps().parallelShaderCompile = undefined;
     const s = (this.scene = new Scene(this.engine)); s.clearColor = new Color4(0, 0, 0, 0); s.skipPointerMovePicking = true;
     this.camera = new FreeCamera('cam', new Vector3(0, 30, -20), s); this.camera.minZ = 1; this.camera.maxZ = HAZE.far + 40; this.camera.inputs.clear(); this.camera.fov = this.cam.fov;
     this.mats = makeMaterials(s); setMood(MOODS.day); setLights([]);

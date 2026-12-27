@@ -96,4 +96,6 @@ Then run the sweep. For the bot, with 18 cards unlocked, aim for wins of about 9
 - `en.bot()` lets the bot make one choice for you, also with a friend. `en.link` and `en.party` are the two ends of a shared run
 - `en.run` is the world, `en.act(command)` does something, and `en.step(0.05)` moves the clock and draws
 
+The Chromium that tests run in draws without a graphics card and builds every shader at once. A real card builds them in the background, and whatever is drawn before they are ready is left out without an error: the card pictures were once empty for players and fine in every test. `node tests/late.mjs <address>` opens the game with shaders that are ready late, and counts empty pictures. Run it after touching `view.ts`, `materials.ts` or how the pictures are taken.
+
 Text players read is short, plain and a little playful. Comments say why, not what.
