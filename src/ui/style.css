@@ -25,14 +25,14 @@ kbd { font: 700 .75rem var(--body); border: 2px solid var(--ink); border-bottom-
 /* Cards. Sized in em, so one number makes a whole card larger. */
 .card { position: relative; display: flex; flex-direction: column; align-items: center; width: 8.6rem; height: 12.4rem; padding: 0 .5em .4em; font-size: 1rem; text-align: center; background: var(--paper); border: .19rem solid var(--ink); border-radius: .5em; box-shadow: .2rem .2rem 0 rgb(20 20 42 / .75); --c: #b7a67c; }
 .card.rare1 { --c: #4f9fd8; } .card.rare2 { --c: #f0a020; } .card.rare3 { --c: #b46cf0; }
-.card .art { width: calc(100% + 1em); height: 4.7em; margin: 0 -.5em; border-bottom: .19rem solid var(--ink); border-radius: .3em .3em 0 0; background: linear-gradient(#cfe0c0, #a9c48a); position: relative; display: flex; justify-content: center; overflow: hidden; }
+.card .art { flex: none; width: calc(100% + 1em); height: 4.7em; margin: 0 -.5em; border-bottom: .19rem solid var(--ink); border-radius: .3em .3em 0 0; background: linear-gradient(#cfe0c0, #a9c48a); position: relative; display: flex; justify-content: center; overflow: hidden; }
 .card.work .art { background: linear-gradient(#e9d9b8, #cdb283); } .card.call .art { background: linear-gradient(#cfc4ec, #9a8cc8); } .card .art::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: .32em; background: var(--c); border-top: .12rem solid var(--ink); }
 .card .art .pic { height: 4.5em; width: 4.5em; margin-top: .02em; }
 .card .cost { position: absolute; z-index: 2; left: -.55em; top: -.55em; width: 1.9em; height: 1.9em; display: grid; place-content: center; font: 1.15em/1 var(--display); color: #fff; background: radial-gradient(circle at 40% 35%, #ff9a4a, #d8501f); border: .17rem solid var(--ink); border-radius: 50% 50% 50% 12%; transform: rotate(-0deg); } .card .cost.less { background: var(--good); }
 .card .name { font: 1.08em/1 var(--display); text-transform: uppercase; letter-spacing: .02em; margin: .32em 0 .22em; white-space: nowrap; }
 .tags { display: flex; gap: .2em; justify-content: center; flex-wrap: wrap; } .tag, .kind { font: 700 .62em/1.35 var(--body); padding: 0 .45em; border-radius: .6em; background: var(--t, #d9caa2); color: #fff; } .kind { color: #6b5d3c; background: none; text-transform: uppercase; letter-spacing: .06em; }
 .guard { --t: #3f6fb0; } .hunter { --t: #3d8a45; } .hearth { --t: #d8602a; } .forge { --t: #7a6a5c; } .wild { --t: #8a5a2e; } .outlaw { --t: #a03040; } .guest { --t: #8a4fe0; }
-.card p { flex: 1; display: grid; align-content: center; font-size: .72em; line-height: 1.24; }
+.card p { flex: 1; display: grid; align-content: center; font-size: .72em; line-height: 1.24; } .card.wordy p { font-size: .645em; line-height: 1.17; } .card .stats:has(:nth-child(4)) { gap: .42em; font-size: .7em; letter-spacing: -.02em; }
 .stats { display: flex; gap: .7em; justify-content: center; font-weight: 700; font-size: .78em; } .stats span { white-space: nowrap; }
 .pips { position: absolute; z-index: 2; right: .15em; top: .1em; font-size: .95em; line-height: 1; }
 .card kbd { position: absolute; right: -.4em; bottom: -.5em; font-size: .62em; opacity: 0; }

@@ -16,7 +16,7 @@ import { type Board, buildBoard, corners, lift } from './board';
 import { Cam } from './camera';
 import { Effects, type Tint } from './effects';
 import { Geo, ring } from './geo';
-import { iconLook } from './icons';
+import { ICON_KEYS, iconLook } from './icons';
 import { flat, HAZE, makeMaterials, type Materials, mix, type Mood, MOODS, setLights, setMood, setResolution } from './materials';
 import { lookOf, Models, type Rig } from './models';
 import { Stamp } from './stamp';
@@ -39,6 +39,12 @@ const BEAMS: Record<string, number> = { frost: 0x9ae8ff, heal: 0x8dffb0, sky: 0x
 /** Flat ring between two circles. */
 function band(inner: number, outer: number, n = 32): Geo { const g = new Geo(0), at = (a: number, r: number): [number, number] => [Math.sin(a) * r, Math.cos(a) * r]; for (let i = 0; i < n; i++) { const a = (i / n) * 6.28319, b = ((i + 1) / n) * 6.28319; g.poly([at(a, inner), at(a, outer), at(b, outer), at(b, inner)], 0); } return g; }
 const quad = () => { const g = new Geo(0); g.quad(0, 0, 0, 0, -1, 1, 1, 0xffffff); return g; };
+
+/** How to hold the camera for things that are hard to make out from the usual side: how far to turn them, how high to look from, and how near. */
+const POSES: Record<string, { turn?: number; up?: number; near?: number }> = {
+  spikes: { up: 0.5, near: 0.86 }, snare: { up: 0.5, near: 0.88 }, hives: { turn: Math.PI + 0.35, up: 0.4, near: 0.8 }, ballista: { turn: -1.05, up: 0.5, near: 0.84 }, fieldforge: { turn: Math.PI + 0.25, up: 0.3, near: 0.88 },
+  brazier: { near: 0.92 }, lamp: { near: 0.9 }, scarecrow: { near: 0.92 }, howl: { turn: 0.12, near: 0.92 }, roots: { near: 0.88 }, kindling: { near: 0.9 },
+};
 
 export class View {
   readonly engine: Engine; readonly cam = new Cam();
@@ -92,9 +98,9 @@ export class View {
     sheet.width = px * per; sheet.height = px * Math.ceil(list.length / per); this.engine.setSize(px, px); setResolution(px, px); setMood({ ...MOODS.day, murk: 0 }); setLights([]);
     this.camera.fov = 0.5;
     list.forEach((o, i) => {
-      const look = o.sort === 'icon' ? iconLook(o.k) : o.sort === 'work' ? workLook(o.k) : lookOf(o.k, o.sort === 'foe')!, rig = this.models.make({ icon: 'i.', work: 'w.', foe: 'e.', folk: 'f.' }[o.sort] + o.k, { ...look, size: 1 }), tall = this.tall(rig);
-      rig.root.position.set(500, 0, 0); if (rig.parts.scarf0) rig.parts.scarf0.rotation.x = -0.4; rig.root.rotation.y = Math.PI + (o.sort === 'icon' ? 0.3 : o.sort === 'work' ? 0.5 : -0.42); const wide = this.breadth(rig), size = Math.max(tall * 1.04, wide), mid = tall * 0.5, d = size / 2 / Math.tan(0.25) * 1.05 + 0.6;
-      this.camera.position.set(500 - d * 0.1, mid + d * 0.26, -d * 0.96); this.camera.setTarget(new Vector3(500, mid, 0)); this.scene.render(); pen.drawImage(this.canvas, (i % per) * px, Math.floor(i / per) * px, px, px); rig.dispose();
+      const drawn = o.sort === 'work' && ICON_KEYS.includes(o.k), pose = POSES[o.k] ?? {}, look = o.sort === 'icon' || drawn ? iconLook(o.k) : o.sort === 'work' ? workLook(o.k) : lookOf(o.k, o.sort === 'foe')!, rig = this.models.make((drawn ? 'i.' : { icon: 'i.', work: 'w.', foe: 'e.', folk: 'f.' }[o.sort]) + o.k, { ...look, size: 1 }), tall = this.tall(rig);
+      rig.root.position.set(500, 0, 0); if (rig.parts.scarf0) rig.parts.scarf0.rotation.x = -0.4; rig.root.rotation.y = Math.PI + (pose.turn ?? (o.sort === 'icon' || drawn ? 0.3 : o.sort === 'work' ? 0.5 : -0.42)); const wide = this.breadth(rig), size = Math.max(tall * 1.04, wide), mid = tall * 0.5, d = (size / 2 / Math.tan(0.25) * 1.05 + 0.6) * (pose.near ?? 1), up = pose.up ?? 0.26;
+      this.camera.position.set(500 - d * 0.1, mid + d * up, -d * Math.sqrt(0.99 - up * up)); this.camera.setTarget(new Vector3(500, mid, 0)); this.scene.render(); pen.drawImage(this.canvas, (i % per) * px, Math.floor(i / per) * px, px, px); rig.dispose();
     });
     this.camera.fov = this.cam.fov; this.camera.upVector.set(0, 1, 0); this.engine.setSize(w, h); this.engine.setHardwareScalingLevel(was); this.fit(); this.mood = null;
     return sheet;

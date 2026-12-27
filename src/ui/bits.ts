@@ -57,8 +57,8 @@ function stats(k: string, r: number): string {
 export const pips = (r: number) => (r > 1 ? `<div class="pips">${sign('star').repeat(r)}</div>` : '');
 /** The face of a card. */
 export function cardFace(k: string, r: number, o: { cost?: number; cls?: string; attrs?: string; foot?: string } = {}): string {
-  const c = byKind[k], cost = o.cost ?? c.cost;
-  return `<button class="card ${c.sort} rare${c.rare} ${o.cls ?? ''}" ${o.attrs ?? ''}><div class="cost${cost < c.cost ? ' less' : ''}">${cost}</div><div class="art">${pic(c.sort === 'call' ? 'icon' : c.sort, k)}${pips(r)}</div><div class="name">${c.name}</div><div class="tags">${c.sort === 'folk' ? tagsOf(c.tags) : `<span class="kind">${c.sort === 'work' ? 'Work' : 'Call'}</span>`}</div><p>${textOf(k, r)}</p><div class="stats">${stats(k, r)}</div>${o.foot ?? ''}</button>`;
+  const c = byKind[k], cost = o.cost ?? c.cost, text = textOf(k, r);
+  return `<button class="card ${c.sort} rare${c.rare}${text.length > 58 ? ' wordy' : ''} ${o.cls ?? ''}" ${o.attrs ?? ''}><div class="cost${cost < c.cost ? ' less' : ''}">${cost}</div><div class="art">${pic(c.sort === 'call' ? 'icon' : c.sort, k)}${pips(r)}</div><div class="name">${c.name}</div><div class="tags">${c.sort === 'folk' ? tagsOf(c.tags) : `<span class="kind">${c.sort === 'work' ? 'Work' : 'Call'}</span>`}</div><p>${text}</p><div class="stats">${stats(k, r)}</div>${o.foot ?? ''}</button>`;
 }
 
 export const prizeText = (p: Prize) => (p.k === 'coins' ? `${p.n} coin${p.n === 1 ? '' : 's'}` : p.k === 'heal' ? `+${p.n} hearth` : p.k === 'card' ? 'A fine card' : p.k === 'charm' ? 'A charm' : 'Better card');
