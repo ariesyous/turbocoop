@@ -58,6 +58,8 @@ Every run earns renown, win or lose. It brings new wardens and new cards to find
 
 Hover over anything, or hold a finger on it, to read what it does.
 
+The game needs a browser with 3D graphics (WebGL). If it says there are none, try Firefox, turn on graphics acceleration in the browser's settings, or, on a virtual machine, 3D acceleration in the machine's settings.
+
 ## Running it
 
 ```

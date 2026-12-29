@@ -130,3 +130,4 @@ button.card { cursor: pointer; } button.card[data-do]:hover { transform: transla
 
 .newer { position: absolute; top: 1.4rem; right: 1.4rem; display: flex; align-items: center; gap: .7rem; padding: .5rem .8rem; pointer-events: auto; } .newer[hidden] { display: none; } .newer small { display: block; opacity: .75; } .newer.play { top: 5.4rem; right: auto; left: 50%; transform: translateX(-50%); }
 .version { position: absolute; right: 1.2rem; bottom: .8rem; opacity: .6; }
+.trouble { position: fixed; z-index: 99; background: #1a1626; } .trouble ul { margin: .9rem 0 1.3rem; padding-left: 1.2rem; display: grid; gap: .5rem; } .trouble p + .btn { margin-top: 1.1rem; } .trouble .fine { opacity: .7; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }

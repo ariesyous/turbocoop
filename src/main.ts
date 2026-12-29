@@ -1,4 +1,5 @@
 /** Runs the game: which screen is up, how fast the night goes, and who hears about what happens. */
+import { started } from './ui/trouble'; // First, so that it hears about anything that goes wrong in the rest.
 import { Sound } from './audio/audio';
 import { bank, dropRun, keepPact, keepRun, pact, pool, save, savedRun, settings, sound as known, store, storeSettings } from './meta';
 import { cleanName, type Link } from './net/coop';
@@ -174,4 +175,4 @@ addEventListener('pagehide', () => { if (run) keepRun(run); party?.bye(); });
 Object.assign(window, { en: { get run() { return run; }, get link() { return link; }, get party() { return party; }, view, act: command, save, step: advance, nameOf, begin, /** Let the bot make one choice for you, with a friend or without. */ bot() { const o = run && botMove(run, mySeat()); return !!o && command(o); }, play(night: number, phase = 'day') { while (run && run.phase !== 'over' && !(run.night === night && run.phase === phase)) { const o = botMove(run); if (o) act(run, 0, o); if (run.phase === 'night') step(run); } if (run) { run.events = []; note(); waitDawn = 0; } return run?.night; } } });
 
 const wait = make('<div class="loading disp">Lighting the hearth</div>'); ui.append(wait);
-requestAnimationFrame(() => requestAnimationFrame(async () => { await photograph(view); wait.remove(); invited(); titleUp(); last = performance.now(); requestAnimationFrame(frame); watch(() => { isNews = true; }); }));
+requestAnimationFrame(() => requestAnimationFrame(async () => { await photograph(view); wait.remove(); invited(); titleUp(); started(); last = performance.now(); requestAnimationFrame(frame); watch(() => { isNews = true; }); }));

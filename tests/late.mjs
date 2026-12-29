@@ -1,4 +1,5 @@
 // Opens the game in a browser whose shaders are ready late, as on a real graphics card, and counts empty pictures.
+// Then once more in a browser without 3D graphics, which has to be told so instead of getting an empty page.
 // node tests/late.mjs [address] [milliseconds ...], with Playwright installed. Fails if anybody is missing.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -23,5 +24,10 @@ async function visit(ms) {
   console.log(`ready after ${ms} ms: ${empty.none} of ${empty.of} pictures empty, title up in ${took} ms${errors.length ? `, errors: ${errors.join(' | ').slice(0, 300)}` : ''}`);
   await page.close(); return empty.none || errors.length;
 }
-let bad = 0; for (const ms of late.length ? late.map(Number) : [0, 40, 250, 1000]) if (await visit(ms)) bad++;
+async function without() {
+  const flat = await chromium.launch({ args: ['--disable-gpu', '--disable-software-rasterizer', '--disable-3d-apis'] }), page = await flat.newPage({ viewport: { width: 1366, height: 768 } });
+  await page.goto(url); const text = await page.waitForSelector('.trouble', { timeout: 15000 }).then((q) => q.innerText(), () => '');
+  console.log(`without 3D graphics: ${text ? `says "${text.split('\n').at(-1).slice(0, 150)}"` : 'AN EMPTY PAGE'}`); await flat.close(); return !text.includes('WebGL');
+}
+let bad = await without() ? 1 : 0; for (const ms of late.length ? late.map(Number) : [0, 40, 250, 1000]) if (await visit(ms)) bad++;
 await browser.close(); process.exit(bad ? 1 : 0);

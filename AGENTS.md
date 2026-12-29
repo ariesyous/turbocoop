@@ -102,4 +102,6 @@ Then run the sweep. For the bot, with 18 cards unlocked, aim for wins of about 9
 
 The Chromium that tests run in draws without a graphics card and builds every shader at once. A real card builds them in the background, and whatever is drawn before they are ready is left out without an error: the card pictures were once empty for players and fine in every test. `node tests/late.mjs <address>` opens the game with shaders that are ready late, and counts empty pictures. Run it after touching `view.ts`, `materials.ts` or how the pictures are taken.
 
+It also always has 3D graphics. Players may have none, for example on a virtual machine, because Chrome is phasing out its software replacement for websites. `ui/trouble.ts` then says so instead of leaving an empty page, and does the same for anything else that goes wrong before the title is up. It has to stay the first import in `main.ts`. `late.mjs` checks this too.
+
 Text players read is short, plain and a little playful. Comments say why, not what.
