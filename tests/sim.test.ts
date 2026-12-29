@@ -96,6 +96,52 @@ describe('cards', () => {
     const on = w.sides[0].placed.find((p) => p.card.id === wall)!.hexes[0]; expect(why(w, 0, { c: 'play', card: give(w, 'guard'), hex: on })).toMatch(/in the way/); expect(can(w, 0, { c: 'play', card: give(w, 'tower'), hex })).toBe(false); expect(can(w, 0, { c: 'play', card: give(w, 'tower'), hex: on })).toBe(true);
     w.sides[0].placed.find((p) => p.card.id === card)!.card.r = 3; expect(why(w, 0, { c: 'play', card: give(w, 'healer'), hex })).toMatch(/any stronger/);
   });
+  describe('on the bench', () => {
+    const at = (w: World) => w.seats[0], ids = (w: World) => at(w).bench.map((c) => c.id), sit = (w: World, k: string, r = 1) => { const card = give(w, k, r); expect(act(w, 0, { c: 'bench', card })).toBe(true); return card; };
+    it('wait for free, take no room, and are still there days later', () => {
+      const w = fresh(), room = w.sides[0].placed.length, card = give(w, 'guard'), deck = allCards(w, 0).length; at(w).embers = 0; at(w).ready = true; expect(why(w, 0, { c: 'bench', card })).toBe(''); act(w, 0, { c: 'bench', card });
+      expect(at(w).hand.some((c) => c.id === card)).toBe(false); expect(at(w).ready).toBe(false); expect(w.sides[0].placed).toHaveLength(room); expect(allCards(w, 0)).toHaveLength(deck); expect(why(w, 0, { c: 'bench', card })).toMatch(/Already/);
+      put(w, 'guard'); night(w, ['wolf']); expect(w.phase).toBe('dawn'); expect(ids(w)).toEqual([card]); while (at(w).todo.length) act(w, 0, botMove(w)!); act(w, 0, { c: 'threat', n: 0 }); expect([w.phase, w.night]).toEqual(['day', 2]); expect(ids(w)).toEqual([card]);
+    });
+    it('are folk, three at most, and only by day', () => {
+      const w = fresh(); for (const k of ['tower', 'palisade', 'firebomb']) expect(why(w, 0, { c: 'bench', card: give(w, k) })).toMatch(/only for folk/); for (const k of ['guard', 'archer', 'healer']) sit(w, k);
+      expect(why(w, 0, { c: 'bench', card: give(w, 'smith') })).toMatch(/full/); const late = give(w, 'guard'); dusk(w); for (const o of [{ c: 'bench', card: late, onto: ids(w)[0] }, { c: 'bench', card: late }, { c: 'take', card: ids(w)[0] }, { c: 'cash', card: late }, { c: 'play', card: ids(w)[0], hex: clear(w) }] as Command[]) expect(why(w, 0, o)).toBe('Only by day.');
+      expect(why(fresh(), 0, { c: 'bench', card: 99999 })).toMatch(/not in your hand/);
+    });
+    it('combine for the same embers as on the map', () => {
+      const w = fresh(), one = sit(w, 'knight'), cost = byKind.knight.cost, two = give(w, 'knight'), other = sit(w, 'archer'); expect(why(w, 0, { c: 'bench', card: two, onto: other })).toMatch(/same/); expect(why(w, 0, { c: 'bench', card: one, onto: one })).toMatch(/Nobody/); expect(why(w, 0, { c: 'bench', card: two, onto: 99999 })).toMatch(/Nobody/);
+      at(w).embers = cost - 1; expect(why(w, 0, { c: 'bench', card: two, onto: one })).toBe('Not enough embers.'); at(w).embers = cost; expect(act(w, 0, { c: 'bench', card: two, onto: one })).toBe(true); expect(at(w).embers).toBe(0); expect(at(w).bench.find((c) => c.id === one)!.r).toBe(2);
+      // Two who both sit there can be put together as well, and then there is nothing left to gain.
+      const three = sit(w, 'knight'); at(w).embers = cost; act(w, 0, { c: 'bench', card: three, onto: one }); expect(at(w).bench.map((c) => [c.k, c.r])).toEqual([['knight', 3], ['archer', 1]]); expect(why(w, 0, { c: 'bench', card: give(w, 'knight'), onto: one })).toMatch(/any stronger/);
+    });
+    it('come off the map, alone or onto their match', () => {
+      const w = fresh(), hex = clear(w, 20), card = put(w, 'guard', hex, 2); at(w).embers = 0; expect(act(w, 0, { c: 'bench', card })).toBe(true); expect(ids(w)).toEqual([card]); expect(w.sides[0].bodies.some((b) => b.card === card)).toBe(false); expect(at(w).discard.some((c) => c.id === card)).toBe(false);
+      const more = put(w, 'guard', hex); at(w).embers = 0; expect(act(w, 0, { c: 'bench', card: more, onto: card })).toBe(true); expect(at(w).bench).toEqual([{ id: card, k: 'guard', r: 3 }]); expect(w.sides[0].placed.some((p) => p.hex === hex)).toBe(false);
+    });
+    it('are played from there, and trade places with whoever they land on', () => {
+      const w = fresh(), hex = clear(w, 20), out = put(w, 'guard', hex), card = sit(w, 'knight', 2); at(w).embers = byKind.knight.cost; expect(act(w, 0, { c: 'play', card, hex })).toBe(true); expect(at(w).embers).toBe(0); expect(ids(w)).toEqual([out]); expect(at(w).discard.some((c) => c.id === out)).toBe(false); expect(w.sides[0].placed.find((p) => p.hex === hex)!.card.id).toBe(card);
+      const twin = sit(w, 'knight'); act(w, 0, { c: 'play', card: twin, hex }); expect(at(w).embers).toBeLessThan(99); expect(w.sides[0].placed.find((p) => p.hex === hex)!.card.r).toBe(3); expect(ids(w)).toEqual([out]);
+      expect(act(w, 0, { c: 'take', card: out })).toBe(true); expect(ids(w)).toEqual([]); expect(at(w).discard.map((c) => c.id)).toContain(out);
+    });
+    it('can be made better or parted with at the trader', () => {
+      const w = fresh(), card = sit(w, 'guard'), all = allCards(w, 0).length; w.phase = 'dawn'; at(w).coins = 99; at(w).todo = [{ k: 'trade', dropped: false, ranked: false, stock: [] }]; expect(act(w, 0, { c: 'rank', card })).toBe(true); expect(at(w).bench[0].r).toBe(2); expect(act(w, 0, { c: 'drop', card })).toBe(true); expect(ids(w)).toEqual([]); expect(allCards(w, 0)).toHaveLength(all - 1);
+    });
+  });
+  it('are traded in once there is one of rank 3, on the map or on the bench', () => {
+    const w = fresh(), p = w.seats[0], hex = clear(w, 20), spare = give(w, 'guard'), no = /spare copy/; expect(why(w, 0, { c: 'cash', card: spare })).toMatch(no); const top = put(w, 'guard', hex, 2); expect(why(w, 0, { c: 'cash', card: spare })).toMatch(no);
+    w.sides[0].placed.find((q) => q.card.id === top)!.card.r = 3; const had = p.coins, all = allCards(w, 0).length; p.embers = 0; expect(act(w, 0, { c: 'cash', card: spare })).toBe(true); expect(p.coins).toBe(had + 2); expect(allCards(w, 0)).toHaveLength(all - 1); expect(allCards(w, 0).some((c) => c.id === spare)).toBe(false);
+    // The rarer and the better, the more. Neither the rank 3 one itself nor a second of them can go by accident.
+    const twin = give(w, 'guard', 3); expect(why(w, 0, { c: 'cash', card: twin })).toMatch(no); act(w, 0, { c: 'take', card: top }); expect(why(w, 0, { c: 'cash', card: give(w, 'guard') })).toMatch(no); act(w, 0, { c: 'bench', card: twin });
+    const two = give(w, 'guard', 2); act(w, 0, { c: 'cash', card: two }); expect(p.coins).toBe(had + 6); act(w, 0, { c: 'bench', card: give(w, 'quickstep', 3) }); act(w, 0, { c: 'cash', card: give(w, 'quickstep') }); expect(p.coins).toBe(had + 11);
+    const v = fresh(), q = v.seats[0]; q.draw = []; q.discard = []; q.hand = []; act(v, 0, { c: 'bench', card: give(v, 'guard', 3) }); for (let i = 0; i < 4; i++) give(v, 'guard'); expect(why(v, 0, { c: 'cash', card: q.hand[0].id })).toMatch(/at least 5/); give(v, 'archer'); expect(can(v, 0, { c: 'cash', card: q.hand[0].id })).toBe(true);
+  });
+  it('are never lost or doubled by a bot, whatever it does with them', () => {
+    let used = 0, cashed = 0; for (const [seed, warden] of [[7, 'captain'], [8, 'witch'], [9, 'outlaw']] as const) playRun({ seed, pool: 18, warden, hard: 0 }, () => false, (w) => {
+      const all = allCards(w, 0), o = botMove(w); expect(new Set(all.map((c) => c.id)).size).toBe(all.length); expect(w.seats[0].bench.length).toBeLessThanOrEqual(3); expect(w.seats[0].bench.every((c) => byKind[c.k].sort === 'folk')).toBe(true); if (w.phase !== 'day' || !o) return o;
+      const v = structuredClone(w); if (act(v, 0, o)) { const n = allCards(v, 0).length, merged = o.c === 'bench' && o.onto !== undefined, gone = o.c === 'cash' || merged ? 1 : 0; if (o.c !== 'play') expect(n, JSON.stringify(o)).toBe(all.length - gone); used += o.c === 'bench' ? 1 : 0; cashed += o.c === 'cash' ? 1 : 0; } return o;
+    });
+    expect(used).toBeGreaterThan(10); expect(cashed).toBeGreaterThan(0);
+  }, 20000);
   it('say what they do, with no blanks left in', () => { for (const c of CARDS) for (const r of [1, 2, 3]) { expect(textOf(c.k, r)).not.toMatch(/[{}]/); expect(textOf(c.k, r).length).toBeGreaterThan(8); } expect(new Set(CARDS.map((c) => c.k)).size).toBe(CARDS.length); });
   it('have locked ones that exist, and enough open from the start', () => { for (const k of LOCKED) expect(byKind[k], k).toBeTruthy(); expect(openCards(0).length).toBe(CARDS.length - LOCKED.length); expect(openCards(0).filter((c) => c.rare === 0).length).toBeGreaterThan(12); });
   it('get stronger when played onto their match, up to rank 3', () => {

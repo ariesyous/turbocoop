@@ -111,14 +111,18 @@ function press(what: string) {
     case 'peek': peek = !peek; break; case 'sub': sub = v as Sub; break;
     case 'speed': settings.speed = n; storeSettings(); link?.wish(n); break; case 'hold': pause(); break; case 'turn': table.turn(); break; case 'gotit': coach.learnt(); break;
     case 'ready': ready(); break; case 'power': command({ c: 'power' }); break; case 'fuse': command({ c: 'fuse' }); break;
-    case 'take': command({ c: 'take', card: n }); table.picked = 0; break;
+    case 'take': case 'bench': command({ c: k, card: n }); table.picked = 0; break;
     case 'pick': case 'buy': case 'threat': command({ c: k, n }); break; case 'rank': case 'drop': if (command({ c: k, card: n })) sub = ''; break; case 'leave': command({ c: 'leave' }); break;
     case 'reload': if (run) keepRun(run); location.reload(); break; case 'later': isNews = false; break;
     case 'copy': void navigator.clipboard?.writeText((document.querySelector('[data-do=copy]')?.textContent ?? '').slice(-11)).then(() => hud.toast('Copied.'), () => {}); break;
   }
 }
 ui.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLButtonElement>('[data-do]'); if (b && !b.disabled) press(b.dataset.do!); });
-hud.root.addEventListener('pointerdown', (e) => { const c = (e.target as Element).closest<HTMLElement>('.hand .card'); if (!c || !run || e.button) return; e.preventDefault(); tips.hide(); const card = myself(run).hand.find((q) => q.id === Number(c.dataset.card)); if (card) table.lift(card, e); });
+hud.root.addEventListener('pointerdown', (e) => {
+  const c = (e.target as Element).closest<HTMLElement>('.hand .card, .bench'); if (!c || !run || e.button) return; e.preventDefault(); const sat = c.classList.contains('bench'), id = Number((sat ? (e.target as Element).closest<HTMLElement>('.seat') : c)?.dataset.card ?? 0);
+  // On the bench there is only a picture, so a finger resting on it still brings up the whole card.
+  if (!sat || e.pointerType === 'mouse') tips.hide(); if (sat && table.tap(id)) return; const p = myself(run), card = (sat ? p.bench : p.hand).find((q) => q.id === id); if (card) table.lift(card, e);
+});
 ui.addEventListener('input', (e) => {
   const i = e.target as HTMLInputElement, k = i.dataset.set; if (!k) { code = i.value; return; } if (k === 'join') { joining = i.value; return; } if (k === 'name') { save.name = cleanName(i.value); store(); return; }
   if (k === 'shake') { settings.shake = i.checked; view.shake = i.checked ? 1 : 0; } else settings[k as 'music' | 'sfx'] = Number(i.value); sound.volume(settings.music, settings.sfx); storeSettings();
@@ -133,8 +137,8 @@ addEventListener('keydown', (e) => {
   if (!run || page || over) return; keys.add(e.code); if (e.repeat) return; const day = run.phase === 'day', night = run.phase === 'night', num = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
   if (num) { const n = Number(num[1]) - 1; if (day || night) { const c = myself(run).hand[n]; if (c) table.choose(c); } else if (!peek) document.querySelectorAll<HTMLButtonElement>('.offer > button, .threats > button')[n]?.click(); }
   else if (e.code === 'Space') { e.preventDefault(); (document.activeElement as HTMLElement)?.blur?.(); if (day) ready(); else if (night) pause(); }
-  else if (day && (e.code === 'KeyX' || e.code === 'Delete' || e.code === 'Backspace')) { const q = table.mine(); if (q && !table.held && command({ c: 'take', card: q.card.id })) table.picked = 0; }
-  else if (e.code === 'KeyR') table.turn(e.shiftKey ? -1 : 1); else if (e.code === 'KeyF' && night) command({ c: 'power' }); else if (e.code === 'KeyG' && night) command({ c: 'fuse' }); else if (e.code === 'Home') view.cam.home(view.wide);
+  else if (day && (e.code === 'KeyX' || e.code === 'Delete' || e.code === 'Backspace')) { const h = table.held?.card.id, id = h ? myself(run).bench.find((c) => c.id === h)?.id : table.mine()?.card.id; if (id !== undefined && command({ c: 'take', card: id })) { table.held = null; table.picked = 0; } }
+  else if (day && e.code === 'KeyB') table.bench(); else if (e.code === 'KeyR') table.turn(e.shiftKey ? -1 : 1); else if (e.code === 'KeyF' && night) command({ c: 'power' }); else if (e.code === 'KeyG' && night) command({ c: 'fuse' }); else if (e.code === 'Home') view.cam.home(view.wide);
 });
 function look(dt: number) {
   const on = (...k: string[]) => (k.some((q) => keys.has(q)) ? 1 : 0), x = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), y = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), a = on('KeyQ') - on('KeyE');
@@ -165,7 +169,7 @@ function advance(dt: number) {
     if (page) { if (page === 'menu') screens.menu(run, link ? party?.code ?? '' : ''); else if (page === 'really') screens.ask(link ? 'Give up? The nights you held still count, and your friend can go on without you.' : 'Give up? The nights you held still count.', 'Give up', 'reallygiveup'); else if (page === 'how') screens.how(); else if (page.startsWith('pile.')) screens.pile(run, page.slice(5) as 'draw'); }
     else if (run.phase === 'dawn' && (waitDawn -= dt) <= 0) screens.dawn(run, tally, sub, peek); else if (!over?.shown && screens.up) screens.hide();
     table.floor = innerHeight - parseFloat(getComputedStyle(document.documentElement).fontSize) * 9.5; table.think(); hud.update(run, view, table, { speed: settings.speed, hold: link?.hold ?? hold, tip: page ? '' : coach.say(run, dt), with: link });
-    tips.float(table.held || table.picked || table.dragged || !table.over || page || run.phase === 'dawn' || run.phase === 'over' ? '' : about(run, table), table.x, table.y);
+    if (table.dragging) tips.hide(); tips.float(table.held || table.picked || table.dragged || !table.over || page || run.phase === 'dawn' || run.phase === 'over' ? '' : about(run, table), table.x, table.y);
   } else if (page === 'how') screens.how(); else if (page === 'options') screens.options();
   view.render(w, 0, glide, w.phase === 'night' && still ? 0 : dt * (run && w.phase === 'night' ? Math.sqrt(speed) * (slow > 0 ? 0.4 : 1) : 1)); sound.update(run);
 }

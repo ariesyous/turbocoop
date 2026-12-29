@@ -53,7 +53,7 @@ export function pact(): Pact | null { const p = read(FRIEND) as Pact | null; ret
 /** Fill in whatever a run saved by an older version of the game does not have yet. */
 function grown(w: World): World {
   for (const s of w.sides) { s.gifts ??= 0; for (const b of s.bodies) { b.foeId ??= 0; b.mindT ??= 0; } }
-  for (const p of w.seats) { const was = w.sides[p.side] as { firstCall?: boolean; stood?: boolean }; p.vote ??= -1; p.firstCall ??= was.firstCall ?? true; p.stood ??= was.stood ?? false; }
+  for (const p of w.seats) { p.bench ??= []; const was = w.sides[p.side] as { firstCall?: boolean; stood?: boolean }; p.vote ??= -1; p.firstCall ??= was.firstCall ?? true; p.stood ??= was.stood ?? false; }
   return w;
 }
 /** A saved run, if there is one and this version of the game still knows everything in it. A run with a friend is kept apart, so neither replaces the other. */
@@ -62,7 +62,7 @@ export const savedRun = (mode: World['mode'] = 'solo'): World | null => { const 
 export function sound(w: World | null, mode: World['mode']): boolean {
   try {
     if (!w || w.v !== 1 || w.mode !== mode || w.phase === 'over' || w.sides.length !== 1 || w.seats.length !== (mode === 'coop' ? 2 : 1)) return false;
-    const cards = w.seats.flatMap((p) => [...p.draw, ...p.hand, ...p.discard]), out = w.sides.flatMap((s) => s.placed.map((p) => p.card));
+    const cards = w.seats.flatMap((p) => [...p.draw, ...p.hand, ...p.discard, ...(p.bench ?? [])]), out = w.sides.flatMap((s) => s.placed.map((p) => p.card));
     return [...cards, ...out].every((c) => byKind[c.k]) && w.sides.every((s) => s.charms.every((k) => charmOf(k)) && s.bodies.every((b) => !b.foe || FOES[b.k]));
   } catch { return false; }
 }

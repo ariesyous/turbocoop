@@ -6,7 +6,7 @@ import { CHARM, OFFER, pick, shuffle, stream, TRADE, weighted, nextRandom } from
 import type { Card, Side, Todo, World } from './types';
 
 /** Every card a player owns, wherever it is. */
-export function allCards(w: World, seat: number): Card[] { const p = w.seats[seat]; return [...p.draw, ...p.hand, ...p.discard, ...w.sides[p.side].placed.filter((q) => q.seat === seat).map((q) => q.card)]; }
+export function allCards(w: World, seat: number): Card[] { const p = w.seats[seat]; return [...p.draw, ...p.hand, ...p.bench, ...p.discard, ...w.sides[p.side].placed.filter((q) => q.seat === seat).map((q) => q.card)]; }
 
 function cards(w: World, s: { rng: number }, n: number, rare: boolean): { k: string; r: number }[] {
   const night = w.night, open = openCards(w.pool), out: { k: string; r: number }[] = [];
@@ -39,4 +39,6 @@ export function todoFor(w: World, seat: number): Todo[] {
 }
 export const dropPrice = (w: World, seat: number) => Math.round(T.price.drop * (w.seats[seat].warden === 'outlaw' ? 0.75 : 1));
 export const rankPrice = (w: World, seat: number) => Math.round(T.price.rank * (w.seats[seat].warden === 'outlaw' ? 0.75 : 1));
+/** What trading in a spare copy brings. */
+export const sparePrice = (c: { k: string; r: number }) => T.price.spare[byKind[c.k].rare] * c.r;
 export function gainCharm(s: Side, k: string) { s.charms.push(k); if (k === 'stone') { s.hearthMax += 15; s.hearth += 15; } }

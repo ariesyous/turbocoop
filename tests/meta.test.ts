@@ -41,6 +41,7 @@ describe('a saved run', () => {
     const m = await load(), w = createWorld({ seed: 3 }); m.keepRun({ ...w, phase: 'over' }); expect(m.savedRun()).toBeNull();
     kept.set('en.run', '{"v":1,'); expect(m.savedRun()).toBeNull(); kept.set('en.run', '{"v":1}'); expect(m.savedRun()).toBeNull();
     const odd = JSON.parse(JSON.stringify(w)) as World; odd.seats[0].draw[0].k = 'dragon'; m.keepRun(odd); expect(m.savedRun()).toBeNull();
+    const sits = JSON.parse(JSON.stringify(w)) as World; sits.seats[0].bench = [{ id: 900, k: 'dragon', r: 1 }]; m.keepRun(sits); expect(m.savedRun()).toBeNull();
     m.keepRun(w); expect(m.savedRun()).not.toBeNull(); m.dropRun(); expect(m.savedRun()).toBeNull();
   });
 });

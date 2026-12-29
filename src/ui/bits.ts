@@ -88,7 +88,7 @@ export function tipFor(spec: string, w: World | null): string {
     case 'land': { const l = landOf(k); return box(l.name, l.about); }
     case 'prize': return box('If you hold', PRIZE_TIP[k as Prize['k']]);
     case 'warden': { const q = WARDENS.find((o) => o.k === k)!; return box(q.power.name, q.power.text) + '<small>Once a night.</small>'; }
-    case 'mate': { const f = w ? myFriend(w) : undefined; return f ? box(esc(friendName(w!)), f.hand.length ? `Holding ${f.hand.map((c) => nameOf(c.k)).join(', ')}.` : 'Holding no cards.') + `<small>${WARDENS.find((q) => q.k === f.warden)?.name}. Their power is ${f.usedPower ? 'used up for tonight' : 'still to come'}.</small>` : ''; }
+    case 'mate': { const f = w ? myFriend(w) : undefined; return f ? box(esc(friendName(w!)), f.hand.length ? `Holding ${f.hand.map((c) => nameOf(c.k)).join(', ')}.` : 'Holding no cards.') + (f.bench.length ? `<p>On the bench: ${f.bench.map((c) => nameOf(c.k) + (c.r > 1 ? ` rank ${c.r}` : '')).join(', ')}.</p>` : '') + `<small>${WARDENS.find((q) => q.k === f.warden)?.name}. Their power is ${f.usedPower ? 'used up for tonight' : 'still to come'}.</small>` : ''; }
     case 'say': return box(k, extra ?? '');
   }
   return '';

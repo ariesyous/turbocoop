@@ -95,6 +95,8 @@ export interface Side {
 export interface Seat {
   side: number; name: string; warden: string;
   draw: Card[]; hand: Card[]; discard: Card[];
+  /** Folk who wait beside the village. They take no room and do not fight. */
+  bench: Card[];
   embers: number; trickle: number; coins: number;
   ready: boolean; usedPower: boolean; todo: Todo[];
   /** Which threat they would like next, or -1. */ vote: number;
@@ -125,6 +127,10 @@ export type Command =
   | { c: 'play'; card: number; hex: number; rot?: number }
   | { c: 'move'; card: number; hex: number }
   | { c: 'take'; card: number }
+  /** To the bench, from the hand or the map. `onto` is the one there to combine it with. */
+  | { c: 'bench'; card: number; onto?: number }
+  /** A spare copy of a rank 3 card leaves the deck for coins. */
+  | { c: 'cash'; card: number }
   | { c: 'ready'; on?: boolean }
   | { c: 'power'; hex?: number }
   | { c: 'fuse' }

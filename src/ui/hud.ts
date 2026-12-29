@@ -6,9 +6,10 @@ import { FOES } from '../sim/foes';
 import { pairOf } from '../sim/guests';
 import { HEXES, ROADS } from '../sim/hex';
 import { landOf } from '../sim/lands';
-import { costOf, matching } from '../sim/orders';
+import { T } from '../config/tuning';
+import { benchMatch, can, costOf, matching } from '../sim/orders';
 import { bossNight, countOf, roadsOf, TWISTS } from '../sim/threats';
-import { type Ev, NIGHTS, TAGS, type Threat, type World } from '../sim/types';
+import { type Card, type Ev, NIGHTS, TAGS, type Threat, type World } from '../sim/types';
 import { folkOut, limitOf } from '../sim/world';
 import { wardenOf } from '../sim/wardens';
 import { cardFace, esc, make, nameOf, pic, prizeText, put, sign, tipFor, wardenPic } from './bits';
@@ -31,14 +32,16 @@ export class Hud {
     <div class="corner"><div class="speeds">${[1, 2, 3].map((n) => `<button class="round" data-do="speed:${n}" aria-label="Speed ${n}">${n}×</button>`).join('')}</div><button class="round hold" data-do="hold" aria-label="Pause"></button><button class="round" data-do="menu" aria-label="Menu">${sign('menu')}</button></div>
     <div class="tonight panel"></div>
     <div class="embers" data-tip="say:Embers:What cards cost. You get a fresh handful every day. What is left over can be spent at night, and one more comes in every 11 seconds."><div class="orb"><b></b></div></div>
-    <div class="piles"><button data-do="pile:draw" data-tip="say:Draw pile:Tomorrow’s cards come from here. Click to look."><b></b><small>Draw</small></button><button data-do="pile:discard" data-tip="say:Discard pile:Where cards go once played, when you take them back, when folk fall, and at dawn if they are still in your hand. Shuffled back in when the draw pile runs out. Click to look."><b></b><small>Discard</small></button></div>
+    <div class="piles"><button data-do="pile:draw" data-tip="say:Draw pile:Tomorrow’s cards come from here. Click to look."><b></b><small>Draw</small></button><button data-do="pile:discard" data-tip="say:Discard pile:Where cards go once played, when you take them back, when folk fall, and at dawn if they are still in your hand. The bench keeps its folk. Shuffled back in when the draw pile runs out. Click to look."><b></b><small>Discard</small></button></div>
+    <div class="bench" hidden><small data-tip="say:Bench:Folk can wait here for as long as you like. It costs nothing, and they take no room in the village. Two of the same can be combined here too, for the usual embers.">Bench</small>${'<div></div>'.repeat(T.bench)}</div>
     <div class="hand"></div><div class="bin" hidden>Drop here to take it back<small>The card goes to your discard pile</small></div>
     <div class="go"><button class="fuse btn" data-do="fuse" hidden>${pic('folk', 'freight')}<span>Fuse<small>G</small></span></button><button class="power btn" data-do="power" hidden></button><button class="ready btn" data-do="ready"></button></div>
     <div class="coach panel" hidden><p></p><button class="btn alt" data-do="gotit">Got it</button></div>
     <button class="turnit btn alt" data-do="turn" hidden>${sign('turn')} Turn</button>
     <div class="pick panel" hidden></div><div class="feed"></div><div class="dragged" hidden></div></div>`);
   private q = <T extends HTMLElement>(s: string) => this.root.querySelector<T>(s)!;
-  private e = { bar: this.q('.fire .bar i'), num: this.q('.fire .bar span'), hearth: this.q('.fire'), coins: this.q('.coins'), folk: this.q('.many'), mate: this.q('.mate'), bonds: this.q('.bonds'), charms: this.q('.charms'), track: this.q('.track'), boss: this.q('.bossbar'), hold: this.q('.hold'), speeds: this.q('.speeds'), tonight: this.q('.tonight'), embers: this.q('.embers'), orb: this.q('.orb'), piles: this.root.querySelectorAll('.piles b'), hand: this.q('.hand'), bin: this.q('.bin'), ready: this.q('.ready'), power: this.q('.power'), fuse: this.q('.fuse'), coach: this.q('.coach'), pick: this.q('.pick'), feed: this.q('.feed'), dragged: this.q('.dragged'), turnit: this.q('.turnit') };
+  private e = { bar: this.q('.fire .bar i'), num: this.q('.fire .bar span'), hearth: this.q('.fire'), coins: this.q('.coins'), folk: this.q('.many'), mate: this.q('.mate'), bonds: this.q('.bonds'), charms: this.q('.charms'), track: this.q('.track'), boss: this.q('.bossbar'), hold: this.q('.hold'), speeds: this.q('.speeds'), tonight: this.q('.tonight'), embers: this.q('.embers'), orb: this.q('.orb'), piles: this.root.querySelectorAll('.piles b'), hand: this.q('.hand'), bin: this.q('.bin'), bench: this.q('.bench'), ready: this.q('.ready'), power: this.q('.power'), fuse: this.q('.fuse'), coach: this.q('.coach'), pick: this.q('.pick'), feed: this.q('.feed'), dragged: this.q('.dragged'), turnit: this.q('.turnit') };
+  private seats = [...this.root.querySelectorAll<HTMLElement>('.bench > div')]; private ranks = new Map<number, number>();
   private cards = new Map<number, { el: HTMLElement; face: string }>(); private stuck = { key: '', no: new Map<number, string>() }; private floats = 0;
 
   /** Forget the last run. */
@@ -65,7 +68,7 @@ export class Hud {
 
     // Embers fill up as the next one comes in.
     put(e.orb, `<b>${p.embers}</b>`); e.embers.style.setProperty('--in', night ? String(Math.min(1, p.trickle / 11)) : '0'); put(e.piles[0], String(p.draw.length)); put(e.piles[1], String(p.discard.length));
-    this.hand(w, table, o.with);
+    this.hand(w, table, o.with); this.bench(w, table, o.with);
 
     e.ready.hidden = !day; e.ready.classList.toggle('waiting', !!f && p.ready);
     if (day) put(e.ready, f && p.ready ? `<span>Waiting</span><small>for ${esc(friendName(w))}. Click to change something.</small>` : `<span>${f ? 'Ready' : 'Light the night'}</span><small>${f?.ready ? `${esc(friendName(w))} is ready` : p.embers ? `${p.embers} ember${p.embers > 1 ? 's' : ''} kept for later` : 'Space'}</small>`);
@@ -74,11 +77,23 @@ export class Hud {
     e.fuse.hidden = !(night && pairOf(s));
     e.coach.hidden = !o.tip || busy; if (o.tip) put(e.coach.firstElementChild!, o.tip); e.turnit.hidden = !(table.touch && table.turns());
 
-    e.bin.hidden = !table.dragged; e.bin.classList.toggle('on', table.binned);
+    e.bin.hidden = !table.dragged && !table.sending; e.bin.classList.toggle('on', table.binned);
 
     // The one that was clicked on, with what can be done about it.
     const pl = day && table.picked ? s.placed.find((c) => c.card.id === table.picked) : undefined, at = pl && view.screen(HEXES[pl.hex].x, 2.4, HEXES[pl.hex].z); e.pick.hidden = !at;
-    if (pl && at) { put(e.pick, `<b>${nameOf(pl.card.k)}${pl.card.r > 1 ? ` ${sign('star').repeat(pl.card.r)}` : ''}</b><button class="btn alt" data-do="take:${pl.card.id}">Take back <kbd>X</kbd></button><small>It goes to your discard pile. To swap, drop another card here.</small>`); e.pick.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`; }
+    if (pl && at) { put(e.pick, `<b>${nameOf(pl.card.k)}${pl.card.r > 1 ? ` ${sign('star').repeat(pl.card.r)}` : ''}</b><div class="both"><button class="btn alt" data-do="take:${pl.card.id}">Take back <kbd>X</kbd></button>${byKind[pl.card.k].folk ? `<button class="btn alt" data-do="bench:${pl.card.id}"${p.bench.length < T.bench ? '' : ' disabled'}>To the bench <kbd>B</kbd></button>` : ''}</div><small>Taken back, it goes to your discard pile. To swap, drop another card here.</small>`); e.pick.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`; }
+  }
+
+  /** Whoever is waiting beside the village. */
+  private bench(w: World, table: Table, both: Together | null) {
+    const day = w.phase === 'day', s = mySide(w), list = myself(w).bench.filter((c) => !both?.pending(c.id)), from: Card | undefined = table.held?.card ?? table.dragged?.card, on = table.seat; this.e.bench.hidden = !day; if (!day) return;
+    this.e.bench.classList.toggle('open', !!from && !!byKind[from.k].folk && !list.some((c) => c.id === from.id));
+    this.seats.forEach((el, i) => {
+      const c = list[i], fits = !!c && !!from && c.id !== from.id && c.k === from.k, up = !!c && (s.placed.some((q) => matching(w, mySeat(), c, q.hex) === q) || !!benchMatch(w, mySeat(), c));
+      put(el, c ? `<button class="seat" data-card="${c.id}" data-tip="card:${c.k}:${c.r}" aria-label="${nameOf(c.k)}">${pic('folk', c.k)}${c.r > 1 ? `<div class="pips">${sign('star').repeat(c.r)}</div>` : ''}<span class="cost">${byKind[c.k].cost}</span><b style="font-size:${Math.min(0.72, 7.4 / nameOf(c.k).length).toFixed(2)}rem">${nameOf(c.k)}</b></button>` : '<span class="seat"></span>');
+      el.classList.toggle('held', !!c && table.held?.card.id === c.id); el.classList.toggle('fits', fits); el.classList.toggle('up', up); el.classList.toggle('over', !!from && on >= 0 && (c ? on === c.id : !on && i === list.length));
+      if (c) { if ((this.ranks.get(c.id) ?? 9) < c.r) { el.classList.remove('risen'); void el.offsetWidth; el.classList.add('risen'); } this.ranks.set(c.id, c.r); }
+    });
   }
 
   /** The cards in hand. Each keeps its own element, so they can slide about instead of jumping. */
@@ -91,11 +106,11 @@ export class Hud {
       const cost = costOf(w, mySeat(), c.k), face = `${c.k}.${c.r}.${cost}`; let o = this.cards.get(c.id);
       if (!o || o.face !== face) { const el = make(cardFace(c.k, c.r, { cost, attrs: `data-card="${c.id}"`, foot: `<kbd>${i + 1}</kbd>` })); if (o) o.el.replaceWith(el); else { el.classList.add('come'); el.style.animationDelay = `${i * 0.05}s`; box.append(el); } o = { el, face }; this.cards.set(c.id, o); }
       const mid = i - (hand.length - 1) / 2, held = table.held?.card.id === c.id; o.el.style.setProperty('--x', `${from + step * i}px`); o.el.style.setProperty('--y', `${Math.abs(mid) * Math.abs(mid) * 0.12}rem`); o.el.style.setProperty('--a', `${mid * 1.6}deg`); o.el.style.zIndex = String(i + 1);
-      o.el.classList.toggle('match', w.phase === 'day' && s.placed.some((q) => matching(w, mySeat(), c, q.hex) === q));
+      const say = w.phase !== 'day' ? '' : s.placed.some((q) => matching(w, mySeat(), c, q.hex) === q) ? 'Match on the map' : benchMatch(w, mySeat(), c) ? 'Match on the bench' : can(w, mySeat(), { c: 'cash', card: c.id }) ? 'Spare: trade it in' : ''; if ((o.el.dataset.say ?? '') !== say) { if (say) o.el.dataset.say = say; else delete o.el.dataset.say; } o.el.classList.toggle('spare', say.startsWith('Spare'));
       o.el.classList.toggle('dull', !!this.stuck.no.get(c.id)); o.el.classList.toggle('held', held); const key = o.el.querySelector('kbd')!; if (key.textContent !== String(i + 1)) key.textContent = String(i + 1);
     });
     // Out over the map the card shrinks away to a small label, so it does not hide what it is aimed at.
-    const h = table.held, over = table.y < table.floor; this.e.dragged.hidden = !h || !over || !table.over && h.on; if (h && over) { const def = byKind[h.card.k]; put(this.e.dragged, `<b>${def.name}</b><small>${table.note ? table.note : def.call?.aim === 'none' ? (h.on ? 'Click to play' : 'Let go to play') : def.call ? '' : table.turns() ? (table.touch ? '' : 'R or wheel turns it') : ''}</small>`); this.e.dragged.style.transform = `translate(${table.x}px, ${table.y}px) translate(1.4rem, 1rem)`; }
+    const seat = table.seat >= 0, h = table.held, card = h?.card ?? (seat ? table.dragged?.card : undefined), over = seat ? !!table.note : table.y < table.floor; this.e.dragged.hidden = !card || !over || (!table.over && !seat && !!h?.on); if (card && over) { const def = byKind[card.k]; put(this.e.dragged, `<b>${def.name}</b><small>${table.note ? table.note : def.call?.aim === 'none' ? (h?.on ? 'Click to play' : 'Let go to play') : def.call ? '' : table.turns() ? (table.touch ? '' : 'R or wheel turns it') : ''}</small>`); this.e.dragged.style.transform = `translate(${table.x}px, ${table.y}px) translate(1.4rem, 1rem)`; }
   }
 
   shout(big: string, small = '', cls = '') { const el = make(`<div class="shout ${cls}">${big}${small ? `<small>${small}</small>` : ''}</div>`); this.e.feed.querySelectorAll('.shout').forEach((o) => o.remove()); this.e.feed.append(el); setTimeout(() => el.remove(), 2300); }
@@ -108,7 +123,7 @@ export class Hud {
       case 'bite': this.float(view, 0, 2.6, 0, `−${Math.ceil(e.n)}`, 'bad'); this.e.hearth.classList.remove('hit'); void this.e.hearth.offsetWidth; this.e.hearth.classList.add('hit'); break;
       case 'crit': if (e.n >= 10) this.float(view, e.x, 2.2, e.z, String(e.n), 'crit'); break;
       case 'heal': if (e.n >= 18) this.float(view, e.x, 2.4, e.z, `+${Math.round(e.n)}`, 'good'); break;
-      case 'coin': if (e.n >= 1 && (e.x || e.z)) this.float(view, e.x, 1.6, e.z, `+${Math.round(e.n)}`, 'coin'); break;
+      case 'coin': if (e.n >= 1 && (e.x || e.z || e.s)) this.float(view, e.x, 1.6, e.z, `+${Math.round(e.n)}`, 'coin'); break;
       case 'fall': this.float(view, e.x, 2, e.z, `${nameOf(e.s)} falls`, 'bad'); break;
       case 'dusk': { const t = mySide(w).threat; this.shout(`Night ${w.night}`, t.boss ? `${FOES[t.boss].name} is coming` : TWISTS[t.twist].name || landOf(t.land).name); break; }
       case 'boss': this.shout(FOES[e.s].name, FOES[e.s].about, 'hot'); break;
@@ -131,7 +146,8 @@ export class Tips {
   hide() { this.root.hidden = true; this.on = null; }
   private show(at: Element) {
     const spec = (at as HTMLElement).dataset.tip; if (!at.isConnected || !spec) return; const html = tipFor(spec, this.world()); if (!html) return; put(this.root, html); this.root.hidden = false; this.root.className = 'tipbox panel';
-    const a = at.getBoundingClientRect(), b = this.root.getBoundingClientRect(), gap = 10; let x = a.left + a.width / 2 - b.width / 2, y = a.bottom + gap;
+    // Next to the whole bench, so that it does not cover whoever else sits there.
+    const a = (at.closest('.bench') ?? at).getBoundingClientRect(), b = this.root.getBoundingClientRect(), gap = 10; let x = a.left + a.width / 2 - b.width / 2, y = a.bottom + gap;
     if (a.left < innerWidth * 0.2 && a.width < innerWidth * 0.3) { x = a.right + gap; y = a.top + a.height / 2 - b.height / 2; } else if (a.right > innerWidth * 0.8 && a.width < innerWidth * 0.3) { x = a.left - b.width - gap; y = a.top + a.height / 2 - b.height / 2; } else if (y + b.height > innerHeight - 8) y = a.top - b.height - gap;
     this.root.style.transform = `translate(${Math.max(8, Math.min(innerWidth - b.width - 8, x))}px, ${Math.max(8, Math.min(innerHeight - b.height - 8, y))}px)`;
   }

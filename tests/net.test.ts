@@ -34,8 +34,8 @@ const play = (t: ReturnType<typeof table>, until: (w: World) => boolean, most = 
 describe('two browsers', () => {
   it('stay the same for a whole run, over a slow and uneven line', () => {
     for (const [slow, uneven] of [[0.02, 0.02], [0.15, 0.35]]) {
-      const t = table({ slow, uneven }); play(t, () => false); for (let i = 0; i < 200; i++) t.turn();
-      expect(t.guest!.world.phase).toBe('over'); expect(t.guest!.syncs).toBe(0); expect(fingerprint(t.guest!.world)).toBe(fingerprint(t.host.world)); expect(t.host.world.seats[1].played).toBeGreaterThan(5); expect(t.seen.guest, 'both saw and heard the same').toBe(t.seen.host);
+      const t = table({ slow, uneven }), sat = [false, false]; play(t, (w) => { w.seats.forEach((p, i) => { sat[i] ||= p.bench.length > 0; }); return false; }); for (let i = 0; i < 200; i++) t.turn();
+      expect(t.guest!.world.phase).toBe('over'); expect(t.guest!.syncs).toBe(0); expect(fingerprint(t.guest!.world)).toBe(fingerprint(t.host.world)); expect(t.host.world.seats[1].played).toBeGreaterThan(5); expect(t.guest!.world.seats.map((p) => p.bench)).toEqual(t.host.world.seats.map((p) => p.bench)); expect(sat, 'both used their bench').toEqual([true, true]); expect(t.seen.guest, 'both saw and heard the same').toBe(t.seen.host);
     }
   }, 60000);
   it('carry on when one drops out in the middle of a night, and again when they are back', () => {
@@ -63,10 +63,10 @@ describe('whatever comes in from outside', () => {
     const t = table(); for (const q of junk) t.host.hear(q); const was = fingerprint(t.host.world); for (let i = 0; i < 5; i++) t.host.run(0.03, () => {}); expect(fingerprint(t.host.world)).toBe(was); expect(t.host.world.phase).toBe('day'); expect(t.host.speed).toBeLessThanOrEqual(3);
   });
   it('cannot act for the host, or with the host’s cards', () => {
-    const t = table(), c = t.host.world.seats[0].hand[0]; for (let h = 1; h < 20; h++) t.host.hear(JSON.stringify({ k: 'do', o: { c: 'play', card: c.id, hex: h }, seat: 0 })); t.host.run(0.03, () => {}); expect(t.host.world.sides[0].placed).toHaveLength(0);
+    const t = table(), c = t.host.world.seats[0].hand[0]; for (let h = 1; h < 20; h++) t.host.hear(JSON.stringify({ k: 'do', o: { c: 'play', card: c.id, hex: h }, seat: 0 })); for (const c of t.host.world.seats[0].hand) for (const k of ['bench', 'cash', 'take']) t.host.hear(JSON.stringify({ k: 'do', o: { c: k, card: c.id }, seat: 0 })); t.host.run(0.03, () => {}); expect(t.host.world.sides[0].placed).toHaveLength(0); expect(t.host.world.seats[0].bench).toHaveLength(0); expect(t.host.world.seats[0].hand).toHaveLength(5);
   });
   it('is tidied up first', () => {
-    expect(cleanCommand({ c: 'play', card: 3, hex: 4, rot: '<b>', seat: 0 })).toEqual({ c: 'play', card: 3, hex: 4 }); expect(cleanName('  <img onerror=x>Robin  of the   Woods and Beyond')).toBe('img onerrorxRo'); expect(cleanName(7)).toBe('');
+    expect(cleanCommand({ c: 'play', card: 3, hex: 4, rot: '<b>', seat: 0 })).toEqual({ c: 'play', card: 3, hex: 4 }); expect(cleanCommand({ c: 'bench', card: 3, onto: 4 })).toEqual({ c: 'bench', card: 3, onto: 4 }); expect(cleanCommand({ c: 'bench', card: 3, onto: '4' })).toEqual({ c: 'bench', card: 3 }); expect(cleanName('  <img onerror=x>Robin  of the   Woods and Beyond')).toBe('img onerrorxRo'); expect(cleanName(7)).toBe('');
     expect(cleanPlayer({ name: '', warden: 'dragon', pool: 4000 })).toEqual({ name: 'Your friend', warden: 'captain', pool: 31 }); expect(cleanPlayer(undefined).warden).toBe('captain'); expect(read('{"k":"hi","v":"<script>"}')).toBeNull(); expect(read('x'.repeat(700000))).toBeNull();
   });
 });

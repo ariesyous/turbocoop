@@ -7,7 +7,8 @@ import { FOES } from './foes';
 import { route, wallOn } from './ground';
 import { pairOf } from './guests';
 import { cover, HEXES, steps, within } from './hex';
-import { can, costOf, matching } from './orders';
+import { T } from '../config/tuning';
+import { benchMatch, can, costOf, matching, topCopy } from './orders';
 import { roadsOf } from './threats';
 import { barred, type Body, type Command, GROUND, type Side, type World } from './types';
 import { folkOut, limitOf, mates } from './world';
@@ -66,7 +67,7 @@ function day(w: World, seat: number): Command | null {
   const save = w.night > 1 && p.hand.some((c) => byKind[c.k].call?.when === 'night') ? 1 : 0;
   let best: { v: number; o: Command } | null = null;
   const offer = (v: number, o: Command) => { if ((!best || v > best.v) && can(w, seat, o)) best = { v, o }; };
-  for (const c of p.hand) {
+  for (const c of [...p.hand, ...p.bench]) {
     const def = byKind[c.k], cost = def.cost, left = p.embers - cost;
     if (def.sort === 'call') {
       if (c.k === 'kindling' || c.k === 'barter') offer(200, { c: 'play', card: c.id, hex: 0 });
@@ -86,10 +87,22 @@ function day(w: World, seat: number): Command | null {
     if (spot) offer(30 + def.cost * 8 - many * 9, { c: 'play', card: c.id, ...spot });
   }
   if (best) return (best as { o: Command }).o;
+  const later = tidy(w, seat, save); if (later) return later;
   // Two bots making room for each other could go on for ever, so whoever sits first settles down first.
   if (mates(w, seat).some((q) => q !== p && !q.ready && w.seats.indexOf(q) < seat)) return null;
   for (const [id, hex] of posts(s, seat, folkCards(s, seat))) { const q = s.placed.find((c) => c.card.id === id)!; if (q.hex !== hex && can(w, seat, { c: 'move', card: id, hex })) return { c: 'move', card: id, hex }; }
   return { c: 'ready' };
+}
+
+/** What to do with folk who are left over at the end of a day: trade in spares, put two of a kind together, and keep the best of the rest for tomorrow. */
+function tidy(w: World, seat: number, save: number): Command | null {
+  const p = w.seats[seat], all = allCards(w, seat), left = p.hand.filter((c) => byKind[c.k].sort === 'folk');
+  for (const c of [...left, ...p.bench]) if (can(w, seat, { c: 'cash', card: c.id })) return { c: 'cash', card: c.id };
+  for (const c of [...left, ...p.bench]) { const to = benchMatch(w, seat, c), o: Command = { c: 'bench', card: c.id, onto: to?.id }; if (to && p.embers - byKind[c.k].cost >= save && can(w, seat, o)) return o; }
+  // Somebody with a twin elsewhere in the deck is worth waiting for.
+  const worth = (c: { id: number; k: string; r: number }) => power(c) * (!topCopy(w, seat, c) && all.some((q) => q.id !== c.id && q.k === c.k) ? 1.5 : 1), by = (a: { id: number; k: string; r: number }, b: typeof a) => worth(b) - worth(a) || a.id - b.id;
+  const top = left.sort(by)[0], low = [...p.bench].sort(by).pop(); if (!top) return null;
+  return p.bench.length < T.bench ? { c: 'bench', card: top.id } : low && worth(top) > worth(low) * 1.2 ? { c: 'take', card: low.id } : null;
 }
 
 function night(w: World, seat: number): Command | null {

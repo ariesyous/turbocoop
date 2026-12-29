@@ -13,7 +13,7 @@ A village, a fire, and fifteen nights to keep it lit. **Emberwick Nights** is a 
 ## How a run goes
 
 <p align="center">
-  <a href="docs/day.jpg"><img src="docs/day.jpg" width="32%" alt="By day: three villagers around the hearth, orange arrows showing the roads, and cards in hand"></a>
+  <a href="docs/day.jpg"><img src="docs/day.jpg" width="32%" alt="By day: four villagers around the hearth, two more on the bench, orange arrows showing the roads, and cards in hand"></a>
   <a href="docs/night.jpg"><img src="docs/night.jpg" width="32%" alt="By night: the village fights around the fire in the snow"></a>
   <a href="docs/dawn.jpg"><img src="docs/dawn.jpg" width="32%" alt="At dawn: three cards to pick from"></a>
 </p>
@@ -34,7 +34,9 @@ Bosses come on nights 5, 10 and 15. If the hearth goes out, the run is over. A r
 
 What you can do with them:
 
-- **Combine.** Play a card onto its match to make one stronger card, up to rank three. Cards in your hand that have a match on the map say so.
+- **Combine.** Play a card onto its match to make one stronger card, up to rank three. Cards in your hand say so when they have a match.
+- **Bench.** By day, drag folk you cannot use yet to one of the three places beside the village. They wait there for free, for as long as you like, and combine there too.
+- **Trade in a spare.** Once you have a card at rank three, drop any further copy on it. The copy leaves your deck for good, and you get a few coins.
 - **Swap.** By day, drop a card on one of your folk to replace them, or drag somebody down to your cards to take them back.
 - **Bond.** Two or four different folk of the same kind make each other better.
 - **Part with one.** The trader, who comes after every third night, takes a card out of your deck for good, for a few coins. Folk who fall only go to your discard pile, so you lose time and not the card.
@@ -77,6 +79,7 @@ The night starts when you are both ready. At dawn you each pick your own cards, 
 | Turn a wall or trap | `R` or the wheel while holding it | The turn button |
 | Move somebody (by day) | Drag them, or click them and then a spot | The same |
 | Take somebody back (by day) | Drag them down to your cards, or point at them and press `X` | Drag them down |
+| Put somebody on the bench (by day) | Drag them there, or press `B` | Drag them there |
 | Look around | Drag the ground, or `W` `A` `S` `D` | Drag |
 | Zoom and turn the map | Wheel, right drag, or `Q` and `E` | Two fingers |
 | Light the night, or pause | `Space` | The buttons |

@@ -6,6 +6,8 @@ export const T = {
   /** During the night one more ember comes in every so many seconds. */
   trickle: 11,
   hand: 5,
+  /** How many folk can wait on the bench. */
+  bench: 3,
   /** How many folk can stand at once. */
   limit: (night: number) => 4 + Math.floor(night / 3),
   /** What changes for two players around one hearth: how many folk each can have, how many times bigger the nights are, and how much tougher that makes a monster or a boss. */
@@ -33,7 +35,7 @@ export const T = {
   /** Monsters come on over this many seconds. */
   rush: (night: number) => 15 + Math.min(12, night),
   coins: { start: 4, dawn: 3, perCost: 0.1 },
-  price: { card: [5, 8, 12, 16], charm: 14, drop: 4, rank: 9 },
+  price: { card: [5, 8, 12, 16], charm: 14, drop: 4, rank: 9, /** What a spare copy brings in, by how rare it is and for each of its ranks. Turning down a card pays 2, so taking one only to trade it in is no better. */ spare: [2, 3, 4, 5] },
   /** A trader stops by after every third night. */
   trader: 3,
   bossHeal: 15,

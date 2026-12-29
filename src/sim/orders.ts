@@ -6,7 +6,8 @@ import { byKind, canRank } from './cards';
 import { cast } from './calls';
 import { has } from './charms';
 import { emit, heal, lose, shove, stun } from './combat';
-import { allCards, dropPrice, gainCharm, rankPrice } from './dawn';
+import { T } from '../config/tuning';
+import { allCards, dropPrice, gainCharm, rankPrice, sparePrice } from './dawn';
 import { fuse, pairOf, stand } from './guests';
 import { cover, D, HEXES } from './hex';
 import { barred, type Card, type Command, type Placed, type World } from './types';
@@ -20,6 +21,12 @@ export const costOf = (w: World, seat: number, k: string) => { const p = w.seats
 export function matching(w: World, seat: number, card: Card, hex: number): Placed | undefined {
   return w.sides[w.seats[seat].side].placed.find((p) => p.card.k === card.k && p.card.r < 3 && p.hexes.includes(hex) && canRank(card.k));
 }
+/** The same card on a player's bench, if this one could make it stronger. */
+export const benchMatch = (w: World, seat: number, card: Card): Card | undefined => w.seats[seat].bench.find((c) => c.id !== card.id && c.k === card.k && c.r < 3 && canRank(c.k));
+/** A player's own rank 3 copy, out on the map or on the bench. Once there is one, any weaker copy is a spare. */
+export const topCopy = (w: World, seat: number, card: { id?: number; k: string; r: number }): Card | undefined => (card.r > 2 ? undefined : [...w.sides[w.seats[seat].side].placed.filter((p) => p.seat === seat).map((p) => p.card), ...w.seats[seat].bench].find((c) => c.k === card.k && c.r > 2));
+/** Something to play or put somewhere: from the hand or from the bench. */
+const holding = (w: World, seat: number, id: number) => { const p = w.seats[seat]; return p.hand.find((c) => c.id === id) ?? p.bench.find((c) => c.id === id); };
 /** Which of a player's own placed cards would make way if this one went here: folk for folk, and works for works. Nothing if something else is in the way. */
 export function swaps(w: World, seat: number, card: Card, hex: number, rot = 0): Placed[] {
   const def = byKind[card.k], s = w.sides[w.seats[seat].side], on = def.sort === 'work' ? cover(def.work!.shape, hex, rot) : [hex], there = s.placed.filter((p) => p.hexes.some((h) => on.includes(h)));
@@ -32,7 +39,7 @@ export function why(w: World, seat: number, o: Command): string {
   const s = w.sides[p.side], day = w.phase === 'day', night = w.phase === 'night' && !s.done, todo = w.phase === 'dawn' ? p.todo[0] : undefined;
   switch (o.c) {
     case 'play': {
-      const card = p.hand.find((c) => c.id === o.card); if (!card) return 'That card is not in your hand.';
+      const card = holding(w, seat, o.card); if (!card) return 'That card is not in your hand.';
       if (!day && !night) return 'Not now.';
       const def = byKind[card.k];
       if (def.sort !== 'call' && !day) return 'Only by day.';
@@ -54,7 +61,22 @@ export function why(w: World, seat: number, o: Command): string {
       return !whole(o.rot ?? 0, 0, 5) || !cover(def.work!.shape, o.hex, o.rot ?? 0).every((h) => empty(w, p.side, h)) ? 'It does not fit there.' : '';
     }
     case 'move': { const q = s.placed.find((c) => c.card.id === o.card && c.seat === seat); if (!day) return 'Only by day.'; if (!q || byKind[q.card.k].sort !== 'folk') return 'Only folk can move. Take it back and play it again.'; if (!onMap(o.hex) || o.hex === q.hex) return 'Pick another place.'; const there = s.placed.find((c) => c.hexes.includes(o.hex)); return empty(w, p.side, o.hex) || (there && there.seat === seat && byKind[there.card.k].sort === 'folk') ? '' : 'Something is in the way.'; }
-    case 'take': return !day ? 'Only by day.' : s.placed.some((c) => c.card.id === o.card && c.seat === seat) ? '' : 'That is not on the map.';
+    case 'take': return !day ? 'Only by day.' : p.bench.some((c) => c.id === o.card) || s.placed.some((c) => c.card.id === o.card && c.seat === seat) ? '' : 'That is not on the map.';
+    case 'bench': {
+      if (!day) return 'Only by day.';
+      const out = s.placed.find((c) => c.card.id === o.card && c.seat === seat), card = holding(w, seat, o.card) ?? out?.card; if (!card) return 'That card is not in your hand.';
+      if (byKind[card.k].sort !== 'folk') return 'The bench is only for folk.';
+      if (o.onto === undefined) return p.bench.includes(card) ? 'Already on the bench.' : p.bench.length >= T.bench ? 'The bench is full.' : '';
+      const to = p.bench.find((c) => c.id === o.onto); if (!to || to === card) return 'Nobody is sitting there.';
+      if (to.k !== card.k) return 'Only two of the same combine.';
+      if (to.r > 2) return 'That one cannot get any stronger.';
+      // Whoever comes off the map was paid for when they went out there.
+      return !out && p.embers < costOf(w, seat, card.k) ? 'Not enough embers.' : '';
+    }
+    case 'cash': {
+      const card = holding(w, seat, o.card); if (!day) return 'Only by day.'; if (!card) return 'That card is not in your hand.';
+      return !topCopy(w, seat, card) ? 'Only a spare copy of a rank 3 card can be traded in.' : allCards(w, seat).length <= 5 ? 'You need at least 5 cards.' : '';
+    }
     case 'ready': return day ? '' : 'Not now.';
     case 'power': return !night ? 'Only by night.' : p.usedPower ? 'Once a night.' : '';
     case 'fuse': return night && pairOf(s) ? '' : 'Two different guests have to stand side by side.';
@@ -83,15 +105,17 @@ export function act(w: World, seat: number, o: Command): boolean {
   if (why(w, seat, o)) return false;
   const p = w.seats[seat], s = w.sides[p.side], side = p.side, todo = p.todo[0];
   // Whoever is still changing things is not ready after all.
-  if (o.c === 'play' || o.c === 'move' || o.c === 'take') p.ready = false;
+  if (o.c === 'play' || o.c === 'move' || o.c === 'take' || o.c === 'bench' || o.c === 'cash') p.ready = false;
+  /** Out of the hand, or off the bench. */
+  const lift = (id: number): Card | undefined => { for (const pile of [p.hand, p.bench]) { const i = pile.findIndex((c) => c.id === id); if (i >= 0) return pile.splice(i, 1)[0]; } return undefined; };
   switch (o.c) {
     case 'play': {
-      const i = p.hand.findIndex((c) => c.id === o.card), card = p.hand[i], def = byKind[card.k];
-      p.embers -= costOf(w, seat, card.k); p.hand.splice(i, 1); p.played++;
+      const sat = p.bench.some((c) => c.id === o.card), card = lift(o.card)!, def = byKind[card.k];
+      p.embers -= costOf(w, seat, card.k); p.played++;
       if (def.sort === 'call') { if (!def.call!.once) p.discard.push(card); if (w.phase === 'night') p.firstCall = false; cast(ctxOf(w, side), seat, card, onMap(o.hex) ? o.hex : 0); break; }
       const same = matching(w, seat, card, o.hex), h = HEXES[o.hex];
       if (same) { same.card.r = Math.min(3, same.card.r + card.r); if (def.sort === 'folk') stand(w, s, same); emit(w, side, 'rank', h.x, h.z, same.card.r, card.k); }
-      else { for (const q of swaps(w, seat, card, o.hex, o.rot)) takeOff(w, side, q); const rot = o.rot ?? 0, q: Placed = { card, seat, hex: o.hex, rot, hexes: def.sort === 'work' ? cover(def.work!.shape, o.hex, rot) : [o.hex] }; s.placed.push(q); if (def.sort === 'folk') stand(w, s, q); emit(w, side, 'place', h.x, h.z, 0, card.k); }
+      else { for (const q of swaps(w, seat, card, o.hex, o.rot)) { takeOff(w, side, q); /* Somebody from the bench trades places. */ if (sat) p.bench.push(p.discard.pop()!); } const rot = o.rot ?? 0, q: Placed = { card, seat, hex: o.hex, rot, hexes: def.sort === 'work' ? cover(def.work!.shape, o.hex, rot) : [o.hex] }; s.placed.push(q); if (def.sort === 'folk') stand(w, s, q); emit(w, side, 'place', h.x, h.z, 0, card.k); }
       settle(w, s); break;
     }
     case 'move': {
@@ -99,7 +123,17 @@ export function act(w: World, seat: number, o: Command): boolean {
       for (const [a, h] of [[q, o.hex], [there, from]] as const) if (a) { a.hex = h; a.hexes = [h]; const b = s.bodies.find((c) => c.card === a.card.id)!; b.home = h; b.x = b.px = HEXES[h].x; b.z = b.pz = HEXES[h].z; }
       emit(w, side, 'move', HEXES[o.hex].x, HEXES[o.hex].z); settle(w, s); break;
     }
-    case 'take': takeOff(w, side, s.placed.find((c) => c.card.id === o.card)!); settle(w, s); break;
+    case 'take': { const q = s.placed.find((c) => c.card.id === o.card); if (q) { takeOff(w, side, q); settle(w, s); } else { p.discard.push(lift(o.card)!); emit(w, side, 'pickup'); } break; }
+    case 'bench': {
+      const q = s.placed.find((c) => c.card.id === o.card), to = p.bench.find((c) => c.id === o.onto); let card: Card;
+      if (q) { takeOff(w, side, q); card = p.discard.pop()!; settle(w, s); } else { card = lift(o.card)!; if (to) p.embers -= costOf(w, seat, card.k); emit(w, side, 'pickup'); }
+      if (to) { to.r = Math.min(3, to.r + card.r); emit(w, side, 'rank', 0, 0, to.r, to.k); } else p.bench.push(card);
+      break;
+    }
+    case 'cash': {
+      const card = lift(o.card)!, n = sparePrice(card), at = s.placed.find((q) => q.seat === seat && q.card.k === card.k && q.card.r > 2), h = at ? HEXES[at.hex] : { x: 0, z: 0 };
+      p.coins += n; p.earned += n; emit(w, side, 'coin', h.x, h.z, n, card.k); break;
+    }
     case 'ready': p.ready = o.on ?? true; if (w.seats.every((q) => q.ready)) dusk(w); break;
     case 'power': {
       p.usedPower = true; const c = ctxOf(w, side);
@@ -117,7 +151,7 @@ export function act(w: World, seat: number, o: Command): boolean {
     case 'drop': {
       p.coins -= dropPrice(w, seat); if (todo.k === 'trade') todo.dropped = true;
       if (s.placed.some((q) => q.card.id === o.card)) { lose(w, s, o.card); s.bodies = s.bodies.filter((b) => b.card !== o.card); s.works = s.works.filter((v) => v.card !== o.card); settle(w, s); }
-      for (const pile of ['draw', 'hand', 'discard'] as const) p[pile] = p[pile].filter((c) => c.id !== o.card);
+      for (const pile of ['draw', 'hand', 'bench', 'discard'] as const) p[pile] = p[pile].filter((c) => c.id !== o.card);
       emit(w, side, 'buy'); break;
     }
     case 'buy': { if (todo.k !== 'trade') break; const q = todo.stock[o.n]; q.sold = true; p.coins -= q.price; if (q.sort === 'card') p.discard.push({ id: w.nextId++, k: q.k, r: q.r }); else gainCharm(s, q.k); emit(w, side, 'buy'); break; }

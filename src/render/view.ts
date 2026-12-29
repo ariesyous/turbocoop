@@ -153,7 +153,7 @@ export class View {
         case 'spikes': puffs('dust', 4, 4, 0.14, 0.4); break;
         case 'place': case 'move': fx.ring(e.x, 0, e.z, 1.3, [1, 1, 1], 0.3); puffs('dust', 8, 3, 0.2, 0.2); this.land(e.x, e.z); break;
         case 'rank': if (e.x || e.z) { fx.ring(e.x, 0, e.z, 1.8, [1, 0.85, 0.3], 0.5); puffs('coin', 18, 6, 0.24); this.land(e.x, e.z); } break;
-        case 'pickup': puffs('dust', 8, 3, 0.2, 0.4); break;
+        case 'pickup': if (e.x || e.z) puffs('dust', 8, 3, 0.2, 0.4); break;
         case 'revive': fx.ring(e.x, 0, e.z, 1.8, [0.6, 1, 0.7], 0.5); puffs('green', 14, 5, 0.24); break;
         case 'power': fx.ring(0, 0, 0, 12, e.s === 'outlaw' ? [1, 0.3, 0.3] : e.s === 'witch' ? [0.6, 1, 0.7] : [1, 0.85, 0.4], 0.7); for (const f of this.figures.values()) if (!f.foe) fx.burst(e.s === 'outlaw' ? 'hot' : e.s === 'witch' ? 'green' : 'coin', f.x, 1.2, f.z, 8, 4, 0.2); this.jolt(0.3); break;
         case 'fuse': fx.burst('coin', e.x, 1.4, e.z, 40, 9, 0.36); fx.burst('teal', e.x, 1.4, e.z, 30, 8, 0.32); fx.ring(e.x, 0, e.z, 4, [1, 0.8, 0.3], 0.6); this.jolt(0.7); break;

@@ -49,9 +49,11 @@ export const read = (text: string): Msg | null => { if (text.length > 600000 || 
 /** A command with nothing in it but what a command has. Whether it can be done is for `why` to say. */
 export function cleanCommand(o: unknown): Command {
   const q = (o && typeof o === 'object' ? o : {}) as Record<string, unknown>, out: Record<string, unknown> = { c: String(q.c) };
-  for (const k of ['card', 'hex', 'rot', 'n']) if (Number.isInteger(q[k])) out[k] = q[k]; if (q.c === 'ready') out.on = q.on !== false;
+  for (const k of ['card', 'hex', 'rot', 'n', 'onto']) if (Number.isInteger(q[k])) out[k] = q[k]; if (q.c === 'ready') out.on = q.on !== false;
   return out as Command;
 }
+/** Whether a command takes this card out of the hand or off the bench. */
+const lifts = (o: Command, card: number) => (o.c === 'play' || o.c === 'bench' || o.c === 'cash' || o.c === 'take') && o.card === card;
 /** A copy that shares nothing. */
 export const clone = <V>(v: V): V => JSON.parse(JSON.stringify(v));
 
@@ -112,7 +114,7 @@ export class Host implements Link {
   private apply(seat: number, o: Command): boolean { if (!act(this.world, seat, o)) return false; this.flush([[seat, o]]); return true; }
 
   ask(o: Command) { this.queue.push([this.me, o]); }
-  pending(card: number) { return this.queue.some(([seat, o]) => seat === this.me && o.c === 'play' && o.card === card); }
+  pending(card: number) { return this.queue.some(([seat, o]) => seat === this.me && lifts(o, card)); }
   wish(n: number) { this.mine = n; this.pace(); }
   pause(on: boolean) { this.hold = on; this.pace(); }
   look(on: boolean) { this.say({ k: 'away', on: !on }); }
@@ -167,7 +169,7 @@ export class Guest implements Link {
     if ('card' in o && this.asked.some((q) => 'card' in q && q.card === o.card)) return;
     this.asked.push(o); this.say({ k: 'do', o });
   }
-  pending(card: number) { return this.asked.some((o) => o.c === 'play' && o.card === card); }
+  pending(card: number) { return this.asked.some((o) => lifts(o, card)); }
   wish(n: number) { this.say({ k: 'speed', n }); }
   pause(on: boolean) { this.say({ k: 'hold', on }); }
   look(on: boolean) { this.say({ k: 'away', on: !on }); }

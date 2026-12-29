@@ -4,7 +4,7 @@ import { byKind } from '../src/sim/cards';
 import { todoFor } from '../src/sim/dawn';
 import { act, can, why } from '../src/sim/orders';
 import { countOf, threatsFor } from '../src/sim/threats';
-import { barred, type World } from '../src/sim/types';
+import { barred, type Command, type World } from '../src/sim/types';
 import { createWorld, fingerprint, folkOut, limitOf } from '../src/sim/world';
 import { playRun } from './play';
 
@@ -20,6 +20,12 @@ describe('two players around one hearth', () => {
     const w = pair(), [a, b] = w.seats; expect(w.mode).toBe('coop'); expect(w.sides).toHaveLength(1); expect([a.side, b.side]).toEqual([0, 0]); expect([a.warden, b.warden, b.name]).toEqual(['captain', 'witch', 'Robin']);
     const all = [...a.draw, ...a.hand, ...b.draw, ...b.hand].map((c) => c.id); expect(new Set(all).size).toBe(all.length); expect([a.hand.length, b.hand.length]).toEqual([5, 5]);
     for (let i = 0; i < limitOf(w, 0); i++) put(w, 0, 'guard'); expect(why(w, 0, { c: 'play', card: give(w, 0, 'archer'), hex: free(w) })).toMatch(/No room/); put(w, 1, 'archer'); expect([folkOut(w, 0), folkOut(w, 1)]).toEqual([limitOf(w, 0), 1]);
+  });
+  it('have a bench each', () => {
+    const w = pair(), a = give(w, 0, 'guard'), b = give(w, 1, 'guard'), more = give(w, 1, 'guard'); act(w, 0, { c: 'bench', card: a }); act(w, 1, { c: 'bench', card: b }); expect(w.seats.map((p) => p.bench.map((c) => c.id))).toEqual([[a], [b]]);
+    for (const o of [{ c: 'bench', card: more, onto: a }, { c: 'take', card: a }, { c: 'play', card: a, hex: free(w) }] as Command[]) expect(can(w, 1, o), o.c).toBe(false);
+    // A friend's match is still a match, but only your own rank 3 one makes a copy spare. Theirs may be all you ever get to see of it.
+    const { hex } = put(w, 0, 'archer'), up = give(w, 1, 'archer'); act(w, 1, { c: 'bench', card: up }); expect(act(w, 1, { c: 'play', card: up, hex })).toBe(true); const p = w.sides[0].placed.find((q) => q.hex === hex)!; expect([p.seat, p.card.r]).toEqual([0, 2]); p.card.r = 3; expect(can(w, 1, { c: 'cash', card: give(w, 1, 'archer') })).toBe(false); expect(can(w, 0, { c: 'cash', card: give(w, 0, 'archer') })).toBe(true);
   });
   it('cannot swap out each other’s folk', () => { const w = pair(), { hex } = put(w, 1, 'guard'); expect(can(w, 0, { c: 'play', card: give(w, 0, 'archer'), hex })).toBe(false); expect(can(w, 1, { c: 'play', card: give(w, 1, 'archer'), hex })).toBe(true); });
   it('make bonds together, and can make each other’s folk stronger', () => {

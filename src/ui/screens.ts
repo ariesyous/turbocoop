@@ -76,12 +76,13 @@ export class Screens {
       <div>${pic('folk', 'guard')}<p><b>By day,</b> spend embers to put folk and works on the map. There is no clock. The orange arrows are the way tonight’s monsters will walk.</p></div>
       <div>${pic('foe', 'wolf')}<p><b>By night,</b> everybody fights on their own. Each of your folk can only keep so many monsters busy ${sign('hold')}, and the rest walk on to the fire. You can still play calls, use your warden’s power, pause, and speed things up.</p></div>
       <div>${pic('icon', 'heal')}<p><b>The hearth</b> is what you are protecting. If it goes out, the run is over. Hold it for ${NIGHTS} nights and you win. Bosses come on nights 5, 10 and 15.</p></div>
-      <div>${pic('icon', 'forge')}<p><b>Combining cards.</b> Drop a card onto the same card on the map to make it stronger, up to three stars. Folk who fall go back to your discard pile, so you never lose a card.</p></div>
-      <div>${pic('icon', 'card')}<p><b>Changing your mind.</b> By day, drop a card on one of your folk to swap them, or drag them down to your cards to take them back. To lose a card for good, part with it at the trader.</p></div>
+      <div>${pic('icon', 'forge')}<p><b>Combining cards.</b> Drop a card onto the same card on the map to make it stronger, up to three stars. Once you have one with three, any more copies are spare: drop them on it to trade them in for coins.</p></div>
+      <div>${pic('folk', 'archer')}<p><b>The bench.</b> By day, drag folk you cannot use yet to the bench. They wait there for free, for as long as you like, and combine there too.</p></div>
+      <div>${pic('icon', 'card')}<p><b>Changing your mind.</b> By day, drop a card on one of your folk to swap them, or drag them down to your cards to take them back. Folk who fall go to your discard pile too, so you never lose a card. To be rid of one for good, part with it at the trader.</p></div>
       <div>${pic('icon', 'rally')}<p><b>Bonds.</b> Two or four different folk of the same kind out at once make each other better. See the list on the left.</p></div>
       <div>${pic('icon', 'coins')}<p><b>Dawn.</b> Pick a card, spend coins with the trader, then choose what comes next. Harder nights pay better.</p></div>
       <div>${pic('folk', 'hedge')}<p><b>With a friend.</b> You each have a deck, and share the fire. Play a card onto your friend’s match and theirs gets stronger. The night starts when you are both ready.</p></div></div>
-      <p class="keys">${kb('1')}–${kb('9')} pick up a card ${kb('R')} turn it ${kb('X')} take one back ${kb('Space')} light the night, or pause ${kb('F')} power ${kb('G')} fuse ${kb('W')}${kb('A')}${kb('S')}${kb('D')} look around ${kb('Q')}${kb('E')} turn the map ${kb('Esc')} menu</p><div class="row">${btn('back', 'Got it')}</div></div>`);
+      <p class="keys">${kb('1')}–${kb('9')} pick up a card ${kb('R')} turn it ${kb('X')} take one back ${kb('B')} to the bench ${kb('Space')} light the night, or pause ${kb('F')} power ${kb('G')} fuse ${kb('W')}${kb('A')}${kb('S')}${kb('D')} look around ${kb('Q')}${kb('E')} turn the map ${kb('Esc')} menu</p><div class="row">${btn('back', 'Got it')}</div></div>`);
   }
 
   pile(w: World, which: 'draw' | 'discard' | 'all') {
@@ -97,11 +98,11 @@ export class Screens {
     const foot = (more = '') => `<footer>${more}${btn('peek', 'Look at the village', 'alt')}${btn('deck', `Your cards (${allCards(w, mySeat()).length})`, 'alt')}</footer>`;
     let body = '';
     if (!todo) body = `<div class="threats n${s.options.length}">${s.options.map((t, i) => this.threat(t, i, w)).join('')}</div>${foot()}`;
-    else if (todo.k === 'card') body = `<div class="offer">${todo.cards.map((c, i) => cardFace(c.k, c.r, { cls: 'big', attrs: `data-do="pick:${i}" data-own="${this.owned(w, c.k)}"`, foot: this.owned(w, c.k) ? `<em class="own">You have ${this.owned(w, c.k)}</em>` : '' })).join('')}</div>${foot(btn('pick:-1', `Take 2 coins instead`, 'alt'))}`;
+    else if (todo.k === 'card') body = `<div class="offer">${todo.cards.map((c, i) => cardFace(c.k, c.r, { cls: 'big', attrs: `data-do="pick:${i}" data-own="${this.owned(w, c.k)}"${this.topped(w, c)}`, foot: this.owned(w, c.k) ? `<em class="own">You have ${this.owned(w, c.k)}</em>` : '' })).join('')}</div>${foot(btn('pick:-1', `Take 2 coins instead`, 'alt'))}`;
     else if (todo.k === 'charm') body = `<div class="offer">${todo.charms.map((k, i) => `<button class="charm" data-do="pick:${i}">${pic('icon', k)}<b>${charmOf(k).name}</b><p>${charmOf(k).text}</p></button>`).join('')}</div>${foot()}`;
     else if (todo.k === 'forge') body = this.choose(w, 'rank', 0) + foot(btn('leave', 'Leave it', 'alt'));
     else if (sub) body = this.choose(w, sub, sub === 'rank' ? rankPrice(w, mySeat()) : dropPrice(w, mySeat())) + foot(btn('sub:', 'Back to the trader', 'alt'));
-    else body = `<div class="shop"><div class="goods">${todo.stock.map((q, i) => (q.sort === 'card' ? cardFace(q.k, q.r, { cls: q.sold ? 'sold' : p.coins < q.price ? 'poor' : '', attrs: q.sold ? 'disabled' : `data-do="buy:${i}"`, foot: q.sold ? '<em class="price">Sold</em>' : `<em class="price">${coin(q.price)}</em>` }) : '')).join('')}</div>
+    else body = `<div class="shop"><div class="goods">${todo.stock.map((q, i) => (q.sort === 'card' ? cardFace(q.k, q.r, { cls: q.sold ? 'sold' : p.coins < q.price ? 'poor' : '', attrs: q.sold ? 'disabled' : `data-do="buy:${i}"${this.topped(w, q)}`, foot: q.sold ? '<em class="price">Sold</em>' : `<em class="price">${coin(q.price)}</em>` }) : '')).join('')}</div>
       <div class="side">${todo.stock.map((q, i) => (q.sort === 'charm' ? `<button class="charm row${q.sold ? ' sold' : p.coins < q.price ? ' poor' : ''}" ${q.sold ? 'disabled' : `data-do="buy:${i}"`}>${pic('icon', q.k)}<span><b>${charmOf(q.k).name}</b><p>${charmOf(q.k).text}</p></span><em class="price">${q.sold ? 'Sold' : coin(q.price)}</em></button>` : '')).join('')}
       <button class="charm row${todo.ranked ? ' sold' : p.coins < rankPrice(w, mySeat()) ? ' poor' : ''}" ${todo.ranked ? 'disabled' : 'data-do="sub:rank"'}>${pic('icon', 'forge')}<span><b>Better card</b><p>Raise one of your cards by a rank.</p></span><em class="price">${todo.ranked ? 'Done' : coin(rankPrice(w, mySeat()))}</em></button>
       <button class="charm row${todo.dropped ? ' sold' : p.coins < dropPrice(w, mySeat()) ? ' poor' : ''}" ${todo.dropped ? 'disabled' : 'data-do="sub:drop"'}>${pic('icon', 'card')}<span><b>Part with a card</b><p>Take one out of your deck for good.</p></span><em class="price">${todo.dropped ? 'Done' : coin(dropPrice(w, mySeat()))}</em></button></div></div>${foot(btn('leave', 'Say goodbye'))}`;
@@ -113,6 +114,8 @@ export class Screens {
     if (myself(w).todo.length) return `${name} is choosing what comes next.`;
     return f.vote < 0 ? (mine < 0 ? 'You both have to choose the same night.' : `Waiting for ${name} to choose.`) : mine < 0 ? `${name} has chosen. Pick the same one to go on.` : `You and ${name} want different nights. One of you has to give in.`;
   }
+  /** Says so on a card that would only be a spare. */
+  private topped(w: World, c: { k: string; r: number }) { return c.r < 3 && allCards(w, mySeat()).some((q) => q.k === c.k && q.r > 2) ? ' data-say="Yours is rank 3"' : ''; }
   private owned(w: World, k: string) { return allCards(w, mySeat()).filter((c) => c.k === k).length; }
   private heading(w: World, todo: Todo | undefined, sub: Sub) { return !todo ? (bossNight(w.night) ? 'Something new is moving in' : 'What comes next?') : todo.k === 'card' ? (todo.rare ? 'Your prize: a fine card' : 'Pick a card') : todo.k === 'charm' ? 'Your prize: a charm' : todo.k === 'forge' ? 'Your prize: a better card' : sub === 'rank' ? 'Which one gets better?' : sub === 'drop' ? 'Which one goes?' : 'A trader is at the gate'; }
   private tally(t: Tally) { return `${t.kills ? `<span>${sign('sword')}${t.kills} felled</span>` : ''}${t.coins ? `<span>${sign('star')}+${t.coins} coins</span>` : ''}${t.hearth < 0 ? `<span class="bad">${sign('bite')}${t.hearth} hearth</span>` : ''}${t.fell.length ? `<span class="bad" data-tip="say:Fallen:${esc(t.fell.map(nameOf).join(', '))}. Their cards are in your discard pile.">${t.fell.length} fell</span>` : ''}${t.best.length ? `<span class="best"><small>Hit hardest</small>${t.best.map(([k, n]) => `<i data-tip="say:${esc(nameOf(k))}:${n} damage last night.">${photo(k)}${n}</i>`).join('')}</span>` : ''}`; }
@@ -122,8 +125,8 @@ export class Screens {
   }
   /** Pick one of your own cards. */
   private choose(w: World, act: 'rank' | 'drop', price: number) {
-    const out = new Set(mySide(w).placed.map((p) => p.card.id)), poor = myself(w).coins < price, list = allCards(w, mySeat()).filter((c) => act === 'drop' || (c.r < 3 && canRank(c.k))).sort(byName);
-    return `<div class="grid">${list.map((c) => cardFace(c.k, act === 'rank' ? c.r + 1 : c.r, { attrs: `data-do="${act}:${c.id}"${poor ? ' disabled' : ''}`, foot: out.has(c.id) ? '<em class="own">On the map</em>' : '' })).join('')}</div>`;
+    const out = new Set(mySide(w).placed.map((p) => p.card.id)), sat = new Set(myself(w).bench.map((c) => c.id)), poor = myself(w).coins < price, list = allCards(w, mySeat()).filter((c) => act === 'drop' || (c.r < 3 && canRank(c.k))).sort(byName);
+    return `<div class="grid">${list.map((c) => cardFace(c.k, act === 'rank' ? c.r + 1 : c.r, { attrs: `data-do="${act}:${c.id}"${poor ? ' disabled' : ''}`, foot: out.has(c.id) || sat.has(c.id) ? `<em class="own">On the ${out.has(c.id) ? 'map' : 'bench'}</em>` : '' })).join('')}</div>`;
   }
 
   over(w: World, news: string[], together: boolean) {

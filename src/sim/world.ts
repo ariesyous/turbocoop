@@ -31,7 +31,7 @@ export function createWorld(o: Setup): World {
   w.sides.push(side); reroute(side);
   for (const { warden: k, name } of party) {
     const warden = wardenOf(k).k, deck: Card[] = wardenOf(k).deck.map((c) => ({ id: w.nextId++, k: c, r: 1 }));
-    const seat: Seat = { side: 0, name, warden, draw: shuffle(w, deck), hand: [], discard: [], embers: 0, trickle: 0, coins: T.coins.start + (warden === 'outlaw' ? 6 : 0), ready: false, usedPower: false, todo: [], vote: -1, firstCall: true, stood: false, played: 0, earned: 0 };
+    const seat: Seat = { side: 0, name, warden, draw: shuffle(w, deck), hand: [], discard: [], bench: [], embers: 0, trickle: 0, coins: T.coins.start + (warden === 'outlaw' ? 6 : 0), ready: false, usedPower: false, todo: [], vote: -1, firstCall: true, stood: false, played: 0, earned: 0 };
     // Nobody should have to start with a hand they cannot use: folk come up first.
     seat.draw.sort((a, b) => Number(byKind[a.k].sort === 'folk') - Number(byKind[b.k].sort === 'folk'));
     const top = seat.draw.splice(-3), rest = shuffle(w, seat.draw); seat.draw = [...rest, ...top];
@@ -124,6 +124,6 @@ export function fingerprint(w: World): number {
   let h = 7; const add = (v: number) => { h = (Math.imul(h, 31) + Math.round(v * 1000)) | 0; };
   add(w.tick); add(w.rng % 1e6); add(w.nextId); add(w.night);
   for (const s of w.sides) { add(s.hearth); add(s.t); for (const b of s.bodies) { add(b.id); add(b.x); add(b.z); add(b.hp); } for (const q of s.works) { add(q.id); add(q.hp); } }
-  for (const p of w.seats) { add(p.embers); add(p.coins); for (const c of [...p.hand, ...p.draw, ...p.discard]) add(c.id * 4 + c.r); }
+  for (const p of w.seats) { add(p.embers); add(p.coins); for (const c of [...p.hand, ...p.draw, ...p.discard]) add(c.id * 4 + c.r); for (const c of p.bench) add(-c.id * 4 - c.r); }
   return h;
 }

@@ -66,6 +66,10 @@ Offers, threats and the map must not depend on how someone fights. Each such dec
 
 A seat has a deck, a hand, embers and room for so many folk. A side has a hearth, a map and monsters. Playing alone is one seat on one side, co-op is two seats on one side, and versus would be one seat on each of two sides. Do not write `w.sides[0]` or `w.seats[0]` in `src/sim`; take the seat or side you were given. (Run codes are the one exception: they store a single warden.) The interface uses `mySeat`, `myself` and `mySide` from `ui/seat.ts`.
 
+### A card is always in exactly one place
+
+That is the draw pile, the hand, the discard pile, the map or the bench. `allCards` lists them all, and a test counts them through whole runs. The bench holds folk only, changes only by day, and stays as it is overnight. Combining costs the same there as on the map, so nobody gets to rank 3 for less. Only combining, trading in a spare (`cash`) and the trader (`drop`) take a card out of the deck, and the last two never leave fewer than 5.
+
 ### With a friend, a command is only a request
 
 - The host puts every command and every stretch of the night in order and sends that list. Both sides do exactly what is on it. A guest's command happens when it comes back on the list, so nothing in the interface may assume that `command` has already changed the world.
@@ -89,7 +93,7 @@ A page left open keeps running what it loaded, sometimes for hours and across se
 - **A charm:** a line in `charms.ts`, `has(s, 'name')` where it matters, and an icon.
 - **A tip for beginners:** a line in `ui/coach.ts`.
 
-Then run the sweep. For the bot, with 18 cards unlocked, aim for wins of about 90% on Gentle, 35 to 60% on Standard, 10 to 25% on Hard and under 5% on Brutal, alone and in pairs. It also lists how often runs with each card were won. Few picks make that list noisy, so check with more seeds before changing a card over it. Unlocked cards should add variety, not strength: compare a sweep with 0 unlocked to one with 18.
+Then run the sweep. For the bot, with 18 cards unlocked, aim for wins of about 95% on Gentle, 75 to 90% on Standard, 35 to 55% on Hard and about 5% on Brutal, alone and in pairs. That is higher than it once was: the bench made the game easier, and the owner wanted to leave it so. Do not make monsters tougher to win that back. It also lists how often runs with each card were won. Few picks make that list noisy, so check with more seeds before changing a card over it. Unlocked cards should add variety, not strength: compare a sweep with 0 unlocked to one with 18.
 
 ## Checking it on screen
 
