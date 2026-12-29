@@ -12,18 +12,15 @@ A village, a fire, and fifteen nights to keep it lit. **Emberwick Nights** is a 
 
 ## How a run goes
 
-<table>
-  <tr>
-    <td width="33%"><img src="docs/day.jpg" alt="By day: three villagers around the hearth, orange arrows showing the roads, and cards in hand"></td>
-    <td width="33%"><img src="docs/night.jpg" alt="By night: the village fights around the fire in the snow"></td>
-    <td width="33%"><img src="docs/dawn.jpg" alt="At dawn: three cards to pick from"></td>
-  </tr>
-  <tr>
-    <td valign="top"><b>Day.</b> You draw five cards and spend embers to play them on the map around the hearth. The orange arrows show the way tonight's monsters will walk, and the panel on the right shows who is coming.</td>
-    <td valign="top"><b>Night.</b> Everybody fights on their own. You keep the cards and embers you held back, one more ember comes in every 11 seconds, and your warden has a power to use once a night. Pause whenever you like, or run it at double or triple speed.</td>
-    <td valign="top"><b>Dawn.</b> Pick one of three cards, spend coins if the trader is in, then choose what comes next. Harder nights pay better.</td>
-  </tr>
-</table>
+<p align="center">
+  <a href="docs/day.jpg"><img src="docs/day.jpg" width="32%" alt="By day: three villagers around the hearth, orange arrows showing the roads, and cards in hand"></a>
+  <a href="docs/night.jpg"><img src="docs/night.jpg" width="32%" alt="By night: the village fights around the fire in the snow"></a>
+  <a href="docs/dawn.jpg"><img src="docs/dawn.jpg" width="32%" alt="At dawn: three cards to pick from"></a>
+</p>
+
+1. **Day.** You draw five cards and spend embers to play them on the map around the hearth. The orange arrows show the way tonight's monsters will walk, and the panel on the right shows who is coming.
+2. **Night.** Everybody fights on their own. You keep the cards and embers you held back, one more ember comes in every 11 seconds, and your warden has a power to use once a night. Pause whenever you like, or run it at double or triple speed.
+3. **Dawn.** Pick one of three cards, spend coins if the trader is in, then choose what comes next. Harder nights pay better.
 
 Bosses come on nights 5, 10 and 15. If the hearth goes out, the run is over. A run takes about half an hour, and it is saved as you go.
 
